@@ -13,6 +13,17 @@ import {
 import { AGENT_PROFILES } from '../config/agents';
 import { useTaskStore } from '../store/useTaskStore';
 
+function slugifyFilename(title: string): string {
+  const clean = title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return clean ? `cozy-bear-${clean}.md` : 'cozy-bear-office-report.md';
+}
+
 export function ResultDrawer() {
   const isResultOpen = useTaskStore((s) => s.isResultOpen);
   const setResultOpen = useTaskStore((s) => s.setResultOpen);
@@ -20,6 +31,9 @@ export function ResultDrawer() {
   const logs = useTaskStore((s) => s.logs);
   const resultTitle = useTaskStore((s) => s.resultTitle);
   const resultMarkdown = useTaskStore((s) => s.resultMarkdown);
+  const resultSource = useTaskStore((s) => s.resultSource);
+  const resultModel = useTaskStore((s) => s.resultModel);
+  const mode = useTaskStore((s) => s.mode);
   const clearResult = useTaskStore((s) => s.clearResult);
 
   const [tab, setTab] = useState<'logs' | 'result'>('logs');
@@ -34,6 +48,8 @@ export function ResultDrawer() {
   }, [status, resultMarkdown]);
 
   if (!isResultOpen) return null;
+
+  const activeSource = resultSource ?? mode;
 
   const handleCopy = async () => {
     if (!resultMarkdown) return;
@@ -54,7 +70,7 @@ export function ResultDrawer() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `cozy-bear-office-demo.md`;
+    link.download = slugifyFilename(resultTitle);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -67,13 +83,15 @@ export function ResultDrawer() {
       <div className="flex items-center justify-between border-b border-[#EFE3D8] px-4 py-3 bg-[#FFF8F0]/80">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <Sparkles size={14} className="text-[#EC8AA6] shrink-0" />
+            <Sparkles className="text-[#EC8AA6] shrink-0" size="{14}"/>
             <h2 className="truncate text-sm font-bold text-[#5D4037]">
               {resultTitle || 'Nhật ký & Kết quả'}
             </h2>
           </div>
           <p className="text-[10px] font-semibold text-[#8D6E63]">
-            Chế độ Demo giả lập miễn phí
+            {activeSource === 'ai'
+              ? `Gemini AI thật${resultModel ? ` • ${resultModel}` : ''}`
+              : 'Chế độ Demo giả lập miễn phí'}
           </p>
         </div>
 
@@ -82,10 +100,10 @@ export function ResultDrawer() {
             <button
               type="button"
               onClick={clearResult}
-              title="Xóa lịch sử demo"
+              title="Xóa lịch sử phiên làm việc"
               className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#B36078] transition-colors cursor-pointer"
             >
-              <Trash2 size={14} />
+              <Trash2 size="{14}"/>
             </button>
           )}
           <button
@@ -94,7 +112,7 @@ export function ResultDrawer() {
             className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#5D4037] transition-colors cursor-pointer"
             aria-label="Đóng khung kết quả"
           >
-            <X size={16} />
+            <X size="{16}"/>
           </button>
         </div>
       </div>
@@ -110,7 +128,7 @@ export function ResultDrawer() {
               : 'text-[#8D6E63] hover:bg-[#FFF8F0]'
           }`}
         >
-          <MessageCircle size={13} />
+          <MessageCircle size="{13}"/>
           Nhật ký team ({logs.length})
         </button>
         <button
@@ -122,7 +140,7 @@ export function ResultDrawer() {
               : 'text-[#8D6E63] hover:bg-[#FFF8F0]'
           }`}
         >
-          <FileText size={13} />
+          <FileText size="{13}"/>
           Kết quả {resultMarkdown ? '✓' : ''}
         </button>
       </div>
@@ -134,10 +152,10 @@ export function ResultDrawer() {
             <div className="flex h-full flex-col items-center justify-center text-center px-6">
               <span className="text-3xl mb-2">🐻</span>
               <p className="text-sm font-bold text-[#5D4037]">
-                Chưa có phiên Demo nào
+                Chưa có phiên làm việc nào
               </p>
               <p className="mt-1 text-xs text-[#8D6E63] leading-relaxed">
-                Hãy bấm 1 kịch bản mẫu bên dưới hoặc nhập việc cho Boss Bear để xem các bé gấu phối hợp và trả kết quả!
+                Hãy bấm 1 kịch bản mẫu bên dưới hoặc nhập việc cho Boss Bear để xem 4 bé gấu phối hợp và trả báo cáo!
               </p>
             </div>
           ) : (
@@ -200,6 +218,11 @@ export function ResultDrawer() {
                     {children}
                   </h2>
                 ),
+                h3: ({ children }) => (
+                  <h3 className="text-xs font-bold text-[#6D4C41] pt-1">
+                    {children}
+                  </h3>
+                ),
                 p: ({ children }) => <p className="leading-relaxed">{children}</p>,
                 ul: ({ children }) => (
                   <ul className="list-disc pl-4 space-y-1">{children}</ul>
@@ -243,7 +266,7 @@ export function ResultDrawer() {
             onClick={handleCopy}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-[#FFD6E0] px-3 py-2 text-xs font-bold text-[#5D4037] border border-[#FFD6E0] transition-colors cursor-pointer"
           >
-            {copied ? <Check size={13} /> : <Copy size={13} />}
+            {copied ? <Check size="{13}"/> : <Copy size="{13}"/>}
             {copied ? 'Đã sao chép' : 'Sao chép'}
           </button>
           <button
@@ -251,7 +274,7 @@ export function ResultDrawer() {
             onClick={handleDownload}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C7F0DB] hover:bg-[#9EDAC0] px-3 py-2 text-xs font-bold text-[#355B48] transition-colors cursor-pointer"
           >
-            <Download size={13} />
+            <Download size="{13}"/>
             Tải file .md
           </button>
         </div>

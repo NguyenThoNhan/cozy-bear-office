@@ -1,4 +1,4 @@
-import { FileText, Pause, Play, Sparkles } from 'lucide-react';
+import { FileText, KeyRound, Pause, Play, Sparkles } from 'lucide-react';
 import {
   getTimePeriodInfo,
   useOfficeStore,
@@ -10,7 +10,6 @@ import { formatVirtualTime } from '../simulation/scheduleEngine';
 const SPEEDS: SimulationSpeed[] = [0.5, 1, 2];
 
 export function TopBar() {
-  // Chỉ re-render khi qua phút ảo mới
   const displayMinutes = useOfficeStore((s) => Math.floor(s.virtualMinutes));
   const isPaused = useOfficeStore((s) => s.isPaused);
   const speed = useOfficeStore((s) => s.speed);
@@ -19,16 +18,20 @@ export function TopBar() {
   const setSpeed = useOfficeStore((s) => s.setSpeed);
   const toggleAutoLife = useOfficeStore((s) => s.toggleAutoLife);
 
+  const mode = useTaskStore((s) => s.mode);
+  const model = useTaskStore((s) => s.model);
   const isResultOpen = useTaskStore((s) => s.isResultOpen);
   const hasUnreadResult = useTaskStore((s) => s.hasUnreadResult);
   const logCount = useTaskStore((s) => s.logs.length);
   const setResultOpen = useTaskStore((s) => s.setResultOpen);
+  const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
 
   const period = getTimePeriodInfo(displayMinutes);
+  const isAIMode = mode === 'ai';
 
   return (
     <header className="fixed top-4 left-4 right-4 z-50 flex flex-wrap items-center justify-between gap-2.5 pointer-events-none">
-      {/* Logo & phiên bản */}
+      {/* Logo & trạng thái chế độ */}
       <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl bg-white/85 px-3.5 py-2 shadow-sm backdrop-blur-md border border-[#FFD6E0]">
         <span className="text-xl leading-none" aria-hidden="true">
           🧸
@@ -39,11 +42,13 @@ export function TopBar() {
               Cozy Bear Office
             </h1>
             <span className="rounded-full bg-[#FFE9EF] px-2 py-0.5 text-[10px] font-bold text-[#B36078]">
-              v0.3.0
+              v0.4.0
             </span>
           </div>
           <p className="text-[11px] text-[#8D6E63]">
-            Demo miễn phí • Chưa gắn API Key
+            {isAIMode
+              ? `Gemini AI • ${model}`
+              : 'Demo miễn phí • Chưa gắn API Key'}
           </p>
         </div>
       </div>
@@ -68,7 +73,7 @@ export function TopBar() {
               : 'bg-[#F5EFEA] text-[#8D6E63] hover:bg-[#EDE4DC]'
           }`}
         >
-          <Sparkles size={12} />
+          <Sparkles size="{12}"/>
           Auto Life
         </button>
 
@@ -77,7 +82,7 @@ export function TopBar() {
           onClick={togglePause}
           className="flex items-center gap-1 rounded-xl bg-[#F5EFEA] hover:bg-[#EBDED3] px-2.5 py-1 text-[11px] font-bold text-[#5D4037] transition-colors cursor-pointer"
         >
-          {isPaused ? <Play size={12} /> : <Pause size={12} />}
+          {isPaused ? <Play size="{12}"/> : <Pause size="{12}"/>}
           {isPaused ? 'Tiếp tục' : 'Tạm dừng'}
         </button>
 
@@ -99,11 +104,20 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Trạng thái Demo & nút mở khung Kết quả */}
+      {/* Nút Cài đặt API Key & Mở khung Kết quả */}
       <div className="pointer-events-auto flex items-center gap-2">
-        <span className="hidden lg:inline-flex items-center gap-1 rounded-full bg-[#FFF0B8]/90 border border-[#F3D98B] px-3 py-1.5 text-[11px] font-bold text-[#6D5223] shadow-sm">
-          <span>XEM THỬ</span>
-        </span>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className={`flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold shadow-sm border transition-colors cursor-pointer backdrop-blur-md ${
+            isAIMode
+              ? 'bg-[#E5F7EE]/95 border-[#9EDAC0] text-[#2F5B45] hover:bg-[#C7F0DB]'
+              : 'bg-[#FFF0B8]/95 border-[#F3D98B] text-[#6D5223] hover:bg-[#FDE696]'
+          }`}
+        >
+          <KeyRound size="{13}"/>
+          <span>{isAIMode ? 'AI Đã Bật' : 'Cài đặt AI'}</span>
+        </button>
 
         <button
           type="button"
@@ -114,7 +128,7 @@ export function TopBar() {
               : 'bg-white/85 border-[#C7F0DB] text-[#5D4037] hover:bg-[#F2FBF6]'
           }`}
         >
-          <FileText size={14} />
+          <FileText size="{14}"/>
           <span>Kết quả</span>
           {logCount > 0 && (
             <span className="rounded-full bg-[#FFF8F0] px-1.5 py-0.5 text-[10px] font-bold text-[#8D6E63]">
