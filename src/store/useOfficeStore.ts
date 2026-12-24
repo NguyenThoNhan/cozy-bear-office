@@ -1,7 +1,14 @@
 import { create } from 'zustand';
-import { AGENT_LIST, type AgentActivity, type AgentId } from '../config/agents';
+import {
+  AGENT_LIST,
+  AGENT_PROFILES,
+  type AgentActivity,
+  type AgentId,
+} from '../config/agents';
 import { findPath } from '../simulation/pathfinding';
 import { decideNextActivity } from '../simulation/scheduleEngine';
+
+export type SimulationSpeed = 0.5 | 1 | 2;
 
 export interface AgentRuntimeState {
   id: AgentId;
@@ -10,23 +17,58 @@ export interface AgentRuntimeState {
   position: [number, number];
   targetFacingY: number;
   path: [number, number][];
-  nextDecisionAt: number; // Mốc phút ảo sẽ đổi hành động
+  nextDecisionAt: number;
+  isBusy: boolean; // Khóa Auto Life khi đang làm nhiệm vụ AI hoặc điều khiển thủ công
+}
+
+// Lưu tọa độ thực tế mỗi frame ngoài React state để tránh re-render và chống teleport
+export const liveAgentPositions: Record<AgentId, [number, number]> = {
+  boss: [...AGENT_PROFILES.boss.deskSeat],
+  seo: [...AGENT_PROFILES.seo.deskSeat],
+  content: [...AGENT_PROFILES.content.deskSeat],
+  it: [...AGENT_PROFILES.it.deskSeat],
+};
+
+export function getTimePeriodInfo(totalMinutes: number): {
+  label: string;
+  emoji: string;
+} {
+  const hour = Math.floor((totalMinutes % 1440) / 60);
+  if (hour >= 5 && hour < 11) return { label: 'Buổi sáng', emoji: '🌤️' };
+  if (hour >= 11 && hour < 14) return { label: 'Buổi trưa', emoji: '☀️' };
+  if (hour >= 14 && hour < 18) return { label: 'Buổi chiều', emoji: '🍵' };
+  return { label: 'Buổi tối', emoji: '🌙' };
 }
 
 interface OfficeStore {
-  virtualMinutes: number; // Bắt đầu từ 09:00 (540 phút)
+  virtualMinutes: number;
   isPaused: boolean;
+  speed: SimulationSpeed;
+  autoLifeEnabled: boolean;
   agents: Record<AgentId, AgentRuntimeState>;
   togglePause: () => void;
+  setSpeed: (speed: SimulationSpeed) => void;
+  toggleAutoLife: () => void;
   advanceClock: (deltaSeconds: number) => void;
   completeWalk: (id: AgentId, finalPos: [number, number]) => void;
+  sendAgentTo: (
+    id: AgentId,
+    targetActivity: Exclude<AgentActivity, 'walking'>,
+    destination: [number, number],
+    facingY: number,
+    holdMinutes?: number
+  ) => void;
+  setAgentBusy: (id: AgentId, isBusy: boolean) => void;
+  releaseAgentToAuto: (id: AgentId) => void;
+  releaseAllToAuto: () => void;
 }
 
-const INITIAL_MINUTES = 9 * 60; // 09:00 AM
+const INITIAL_MINUTES = 9 * 60 + 20; // 09:20 sáng
 
 function createInitialAgents(): Record<AgentId, AgentRuntimeState> {
   const record = {} as Record<AgentId, AgentRuntimeState>;
   AGENT_LIST.forEach((profile, index) => {
+    liveAgentPositions[profile.id] = [...profile.deskSeat];
     record[profile.id] = {
       id: profile.id,
       activity: 'working',
@@ -34,8 +76,8 @@ function createInitialAgents(): Record<AgentId, AgentRuntimeState> {
       position: [...profile.deskSeat],
       targetFacingY: profile.deskFacingY,
       path: [],
-      // Stagger thời điểm đổi hành động để 4 bé không đi cùng 1 giây
       nextDecisionAt: INITIAL_MINUTES + 12 + index * 10,
+      isBusy: false,
     };
   });
   return record;
@@ -44,38 +86,52 @@ function createInitialAgents(): Record<AgentId, AgentRuntimeState> {
 export const useOfficeStore = create<OfficeStore>((set, get) => ({
   virtualMinutes: INITIAL_MINUTES,
   isPaused: false,
+  speed: 1,
+  autoLifeEnabled: true,
   agents: createInitialAgents(),
 
   togglePause: () => set((s) => ({ isPaused: !s.isPaused })),
+
+  setSpeed: (speed) => set({ speed }),
+
+  toggleAutoLife: () =>
+    set((s) => ({ autoLifeEnabled: !s.autoLifeEnabled })),
 
   advanceClock: (deltaSeconds: number) => {
     const state = get();
     if (state.isPaused) return;
 
-    // 1 giây thực = 3 phút ảo (nhanh vừa đủ để thấy sinh hoạt sống động)
-    const nextMinutes = state.virtualMinutes + deltaSeconds * 3;
-    const updatedAgents = { ...state.agents };
+    // 1 giây thực ở tốc độ 1x = 3 phút ảo
+    const nextMinutes = state.virtualMinutes + deltaSeconds * 3 * state.speed;
     let hasAgentChange = false;
+    const updatedAgents = { ...state.agents };
 
-    const isSofaOccupied = Object.values(updatedAgents).some(
-      (a) => a.activity === 'sleeping' || a.targetActivity === 'sleeping'
-    );
+    if (state.autoLifeEnabled) {
+      const isSofaOccupied = Object.values(updatedAgents).some(
+        (a) => a.activity === 'sleeping' || a.targetActivity === 'sleeping'
+      );
 
-    for (const id of Object.keys(updatedAgents) as AgentId[]) {
-      const agent = updatedAgents[id];
-      if (agent.activity !== 'walking' && nextMinutes >= agent.nextDecisionAt) {
-        const decision = decideNextActivity(id, nextMinutes, isSofaOccupied);
-        const path = findPath(agent.position, decision.destination);
+      for (const id of Object.keys(updatedAgents) as AgentId[]) {
+        const agent = updatedAgents[id];
+        if (
+          !agent.isBusy &&
+          agent.activity !== 'walking' &&
+          nextMinutes >= agent.nextDecisionAt
+        ) {
+          const decision = decideNextActivity(id, nextMinutes, isSofaOccupied);
+          const startPos = liveAgentPositions[id];
+          const path = findPath(startPos, decision.destination);
 
-        updatedAgents[id] = {
-          ...agent,
-          activity: path.length > 0 ? 'walking' : decision.targetActivity,
-          targetActivity: decision.targetActivity,
-          targetFacingY: decision.facingY,
-          path,
-          nextDecisionAt: nextMinutes + decision.durationMinutes,
-        };
-        hasAgentChange = true;
+          updatedAgents[id] = {
+            ...agent,
+            activity: path.length > 0 ? 'walking' : decision.targetActivity,
+            targetActivity: decision.targetActivity,
+            targetFacingY: decision.facingY,
+            path,
+            nextDecisionAt: nextMinutes + decision.durationMinutes,
+          };
+          hasAgentChange = true;
+        }
       }
     }
 
@@ -85,7 +141,8 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
     });
   },
 
-  completeWalk: (id, finalPos) =>
+  completeWalk: (id, finalPos) => {
+    liveAgentPositions[id] = [...finalPos];
     set((state) => {
       const agent = state.agents[id];
       return {
@@ -99,5 +156,92 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
           },
         },
       };
+    });
+  },
+
+  sendAgentTo: (id, targetActivity, destination, facingY, holdMinutes = 60) => {
+    const state = get();
+    const agent = state.agents[id];
+    const startPos = liveAgentPositions[id];
+    const dist = Math.hypot(destination[0] - startPos[0], destination[1] - startPos[1]);
+
+    if (dist < 0.2) {
+      liveAgentPositions[id] = [...destination];
+      set({
+        agents: {
+          ...state.agents,
+          [id]: {
+            ...agent,
+            position: [...destination],
+            activity: targetActivity,
+            targetActivity,
+            targetFacingY: facingY,
+            path: [],
+            nextDecisionAt: state.virtualMinutes + holdMinutes,
+          },
+        },
+      });
+      return;
+    }
+
+    const path = findPath(startPos, destination);
+    set({
+      agents: {
+        ...state.agents,
+        [id]: {
+          ...agent,
+          activity: 'walking',
+          targetActivity,
+          targetFacingY: facingY,
+          path,
+          nextDecisionAt: state.virtualMinutes + holdMinutes,
+        },
+      },
+    });
+  },
+
+  setAgentBusy: (id, isBusy) =>
+    set((state) => {
+      const agent = state.agents[id];
+      return {
+        agents: {
+          ...state.agents,
+          [id]: {
+            ...agent,
+            isBusy,
+            nextDecisionAt: isBusy
+              ? state.virtualMinutes + 9999
+              : state.virtualMinutes + 10 + Math.random() * 12,
+          },
+        },
+      };
+    }),
+
+  releaseAgentToAuto: (id) =>
+    set((state) => {
+      const agent = state.agents[id];
+      return {
+        agents: {
+          ...state.agents,
+          [id]: {
+            ...agent,
+            isBusy: false,
+            nextDecisionAt: state.virtualMinutes,
+          },
+        },
+      };
+    }),
+
+  releaseAllToAuto: () =>
+    set((state) => {
+      const updated = { ...state.agents };
+      (Object.keys(updated) as AgentId[]).forEach((id, idx) => {
+        updated[id] = {
+          ...updated[id],
+          isBusy: false,
+          nextDecisionAt: state.virtualMinutes + 8 + idx * 7,
+        };
+      });
+      return { agents: updated };
     }),
 }));
