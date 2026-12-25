@@ -2,7 +2,11 @@ import { useEffect, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import { AGENT_PROFILES, type AgentId } from '../config/agents';
+import {
+  AGENT_PROFILES,
+  type AgentId,
+  type BearAccessory,
+} from '../config/agents';
 import { liveAgentPositions, useOfficeStore } from '../store/useOfficeStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { SpeechBubble } from './SpeechBubble';
@@ -16,11 +20,127 @@ const ACTIVITY_BADGE: Record<string, string> = {
   walking: '🐾',
   coffee: '☕',
   sleeping: '💤',
+  briefing: '📢',
 };
 
 function lerpAngle(current: number, target: number, alpha: number): number {
   const diff = ((target - current + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   return current + diff * alpha;
+}
+
+function BearRoleAccessory({
+  accessory,
+  accentColor,
+}: {
+  accessory: BearAccessory;
+  accentColor: string;
+}) {
+  if (accessory === 'crown') {
+    return (
+      <group>
+        {/* Vương miện vàng mini nghiêng dễ thương trên đầu Boss */}
+        <group position={[0.04, 1.32, 0.02]} rotation={[0.05, 0, -0.14]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.13, 0.1, 0.11, 6]} />
+            <meshStandardMaterial color="#F6C65B" roughness={0.3} metalness={0.25} />
+          </mesh>
+          {[-0.08, 0, 0.08].map((x, idx) => (
+            <mesh key={idx} position={[x, 0.08, 0.06]}>
+              <sphereGeometry args={[0.028, 10, 10]} />
+              <meshStandardMaterial color="#FFE999" emissive="#F6C65B" emissiveIntensity={0.2} />
+            </mesh>
+          ))}
+        </group>
+        {/* Cà vạt pastel nhỏ trước ngực */}
+        <mesh position={[0, 0.54, 0.22]} castShadow>
+          <boxGeometry args={[0.075, 0.2, 0.03]} />
+          <meshStandardMaterial color="#EC8AA6" roughness={0.6} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (accessory === 'glasses') {
+    return (
+      <group>
+        {/* Kính tròn tri thức cho SEO Bear */}
+        <group position={[0, 1.0, 0.31]}>
+          <mesh position={[-0.125, 0, 0]}>
+            <torusGeometry args={[0.068, 0.013, 10, 20]} />
+            <meshStandardMaterial color="#D9A74A" roughness={0.3} metalness={0.35} />
+          </mesh>
+          <mesh position={[0.125, 0, 0]}>
+            <torusGeometry args={[0.068, 0.013, 10, 20]} />
+            <meshStandardMaterial color="#D9A74A" roughness={0.3} metalness={0.35} />
+          </mesh>
+          <mesh position={[0, 0.005, 0]}>
+            <boxGeometry args={[0.11, 0.016, 0.016]} />
+            <meshStandardMaterial color="#D9A74A" roughness={0.3} metalness={0.35} />
+          </mesh>
+        </group>
+        {/* Khăn cổ bạc hà */}
+        <mesh position={[0, 0.67, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.21, 0.045, 10, 22]} />
+          <meshStandardMaterial color={accentColor} roughness={0.85} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (accessory === 'beret') {
+    return (
+      <group>
+        {/* Mũ nồi họa sĩ dễ thương cho Content Bear */}
+        <group position={[-0.05, 1.29, -0.02]} rotation={[0.08, 0, 0.22]}>
+          <mesh scale={[1.15, 0.42, 1.08]} castShadow>
+            <sphereGeometry args={[0.25, 18, 14]} />
+            <meshStandardMaterial color={accentColor} roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.11, 0]}>
+            <cylinderGeometry args={[0.018, 0.018, 0.07, 8]} />
+            <meshStandardMaterial color={accentColor} />
+          </mesh>
+        </group>
+        {/* Nơ nhỏ trước cổ */}
+        <group position={[0, 0.64, 0.22]}>
+          <mesh position={[-0.055, 0, 0]} rotation={[0, 0, 0.25]}>
+            <boxGeometry args={[0.08, 0.05, 0.03]} />
+            <meshStandardMaterial color={accentColor} />
+          </mesh>
+          <mesh position={[0.055, 0, 0]} rotation={[0, 0, -0.25]}>
+            <boxGeometry args={[0.08, 0.05, 0.03]} />
+            <meshStandardMaterial color={accentColor} />
+          </mesh>
+        </group>
+      </group>
+    );
+  }
+
+  // IT Bear: Tai nghe chụp tai pastel
+  return (
+    <group position={[0, 1.0, 0]}>
+      <mesh position={[0, 0.06, 0]}>
+        <torusGeometry args={[0.35, 0.032, 10, 24, Math.PI]} />
+        <meshStandardMaterial color={accentColor} roughness={0.45} />
+      </mesh>
+      <mesh position={[-0.35, -0.01, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.1, 0.1, 0.08, 16]} />
+        <meshStandardMaterial color="#FFFFFF" roughness={0.4} />
+      </mesh>
+      <mesh position={[-0.38, -0.01, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.075, 0.075, 0.04, 16]} />
+        <meshStandardMaterial color={accentColor} roughness={0.4} />
+      </mesh>
+      <mesh position={[0.35, -0.01, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.1, 0.1, 0.08, 16]} />
+        <meshStandardMaterial color="#FFFFFF" roughness={0.4} />
+      </mesh>
+      <mesh position={[0.38, -0.01, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.075, 0.075, 0.04, 16]} />
+        <meshStandardMaterial color={accentColor} roughness={0.4} />
+      </mesh>
+    </group>
+  );
 }
 
 export function BearAgent({ id }: BearAgentProps) {
@@ -35,13 +155,13 @@ export function BearAgent({ id }: BearAgentProps) {
 
   const groupRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
-  const leftArmRef = useRef<THREE.Mesh>(null);
-  const rightArmRef = useRef<THREE.Mesh>(null);
+  const headRef = useRef<THREE.Group>(null);
+  const leftArmRef = useRef<THREE.Group>(null);
+  const rightArmRef = useRef<THREE.Group>(null);
 
   const posRef = useRef<[number, number]>([...agent.position]);
   const waypointIndexRef = useRef(0);
 
-  // Đặt vị trí ban đầu 1 lần khi mount để không bị R3F reset khi re-render
   useEffect(() => {
     if (groupRef.current) {
       groupRef.current.position.set(posRef.current[0], 0, posRef.current[1]);
@@ -59,6 +179,7 @@ export function BearAgent({ id }: BearAgentProps) {
   useFrame((state, delta) => {
     const group = groupRef.current;
     const body = bodyRef.current;
+    const head = headRef.current;
     if (!group || !body) return;
 
     const t = state.clock.elapsedTime;
@@ -70,7 +191,7 @@ export function BearAgent({ id }: BearAgentProps) {
         const dx = target[0] - posRef.current[0];
         const dz = target[1] - posRef.current[1];
         const dist = Math.hypot(dx, dz);
-        const speed = agent.isBusy ? 2.8 : 2.1;
+        const speed = agent.isBusy ? 3.2 : 2.3;
 
         if (dist < 0.08) {
           posRef.current = [target[0], target[1]];
@@ -83,42 +204,54 @@ export function BearAgent({ id }: BearAgentProps) {
           posRef.current[0] += (dx / dist) * speed * clampedDelta;
           posRef.current[1] += (dz / dist) * speed * clampedDelta;
           const targetRot = Math.atan2(dx, dz);
-          group.rotation.y = lerpAngle(group.rotation.y, targetRot, 0.18);
+          group.rotation.y = lerpAngle(group.rotation.y, targetRot, 0.2);
         }
       }
 
-      body.position.y = Math.abs(Math.sin(t * 10)) * 0.07;
-      body.rotation.z = Math.sin(t * 10) * 0.08;
+      // Hoạt ảnh đi lạch bạch dễ thương
+      body.position.y = Math.abs(Math.sin(t * 10.5)) * 0.08;
+      body.rotation.z = Math.sin(t * 10.5) * 0.09;
+      if (head) head.rotation.z = -Math.sin(t * 10.5) * 0.04;
       if (leftArmRef.current && rightArmRef.current) {
-        leftArmRef.current.rotation.x = Math.sin(t * 10) * 0.5;
-        rightArmRef.current.rotation.x = -Math.sin(t * 10) * 0.5;
+        leftArmRef.current.rotation.x = Math.sin(t * 10.5) * 0.55;
+        rightArmRef.current.rotation.x = -Math.sin(t * 10.5) * 0.55;
       }
     } else {
-      group.rotation.y = lerpAngle(group.rotation.y, agent.targetFacingY, 0.12);
+      group.rotation.y = lerpAngle(group.rotation.y, agent.targetFacingY, 0.14);
       body.rotation.z = THREE.MathUtils.lerp(body.rotation.z, 0, 0.15);
 
       if (agent.activity === 'working') {
-        const typingSpeed = isTaskActive ? 24 : 16;
-        const typingAmp = isTaskActive ? 0.25 : 0.18;
-        body.position.y = 0.05;
+        const typingSpeed = isTaskActive ? 24 : 15;
+        const typingAmp = isTaskActive ? 0.26 : 0.16;
+        body.position.y = 0.06 + Math.sin(t * 3) * 0.012;
+        if (head) head.rotation.z = Math.sin(t * 2.5) * 0.05;
         if (leftArmRef.current && rightArmRef.current) {
-          leftArmRef.current.rotation.x =
-            -0.9 + Math.sin(t * typingSpeed) * typingAmp;
-          rightArmRef.current.rotation.x =
-            -0.9 - Math.sin(t * typingSpeed) * typingAmp;
+          leftArmRef.current.rotation.x = -0.95 + Math.sin(t * typingSpeed) * typingAmp;
+          rightArmRef.current.rotation.x = -0.95 - Math.sin(t * typingSpeed) * typingAmp;
+        }
+      } else if (agent.activity === 'briefing') {
+        // Nhún nhảy giao việc / trao đổi hào hứng
+        body.position.y = Math.abs(Math.sin(t * 6)) * 0.055;
+        if (head) head.rotation.z = Math.sin(t * 4) * 0.07;
+        if (leftArmRef.current && rightArmRef.current) {
+          leftArmRef.current.rotation.x = -0.6 + Math.sin(t * 8) * 0.22;
+          rightArmRef.current.rotation.x = -0.7 - Math.sin(t * 8) * 0.22;
         }
       } else if (agent.activity === 'sleeping') {
-        body.position.y = 0.12 + Math.sin(t * 2) * 0.025;
-        body.rotation.z = 0.12;
+        body.position.y = 0.18 + Math.sin(t * 2.2) * 0.025;
+        body.rotation.z = 0.14;
+        if (head) head.rotation.z = 0.16 + Math.sin(t * 2.2) * 0.04;
         if (leftArmRef.current && rightArmRef.current) {
-          leftArmRef.current.rotation.x = -0.2;
-          rightArmRef.current.rotation.x = -0.2;
+          leftArmRef.current.rotation.x = -0.25;
+          rightArmRef.current.rotation.x = -0.25;
         }
       } else {
-        body.position.y = Math.sin(t * 3) * 0.02;
+        // Uống cà phê thư giãn
+        body.position.y = Math.sin(t * 3.2) * 0.02;
+        if (head) head.rotation.z = Math.sin(t * 2) * 0.04;
         if (leftArmRef.current && rightArmRef.current) {
-          leftArmRef.current.rotation.x = -0.5;
-          rightArmRef.current.rotation.x = 0;
+          leftArmRef.current.rotation.x = 0.05;
+          rightArmRef.current.rotation.x = -0.85 + Math.sin(t * 3) * 0.12;
         }
       }
     }
@@ -144,88 +277,158 @@ export function BearAgent({ id }: BearAgentProps) {
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* Vòng sáng pastel dưới chân khi được chọn hoặc đang nhận nhiệm vụ */}
+      {/* Vòng sáng pastel dưới chân */}
       {(isSelected || isTaskActive) && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}>
-          <ringGeometry args={[0.42, 0.56, 32]} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.048, 0]}>
+          <ringGeometry args={[0.46, 0.62, 32]} />
           <meshBasicMaterial
-            color={isSelected ? '#F7B2C4' : '#7DD3B0'}
+            color={isSelected ? '#F5ACC0' : '#7DD3B0'}
             transparent
-            opacity={0.85}
+            opacity={0.88}
           />
         </mesh>
       )}
 
       <group ref={bodyRef}>
-        {/* Thân áo pastel */}
+        {/* Thân bầu bĩnh dễ thương */}
         <RoundedBox
-          args={[0.48, 0.52, 0.36]}
-          radius={0.14}
-          position={[0, 0.48, 0]}
+          args={[0.54, 0.52, 0.42]}
+          radius={0.18}
+          position={[0, 0.45, 0]}
           castShadow
         >
-          <meshStandardMaterial color={profile.shirtColor} roughness={0.75} />
+          <meshStandardMaterial color={profile.shirtColor} roughness={0.78} />
         </RoundedBox>
 
-        {/* Đầu gấu */}
-        <mesh position={[0, 0.94, 0]} castShadow>
-          <sphereGeometry args={[0.29, 20, 20]} />
-          <meshStandardMaterial color={profile.furColor} roughness={0.8} />
+        {/* Bụng sáng mềm mại trước áo */}
+        <mesh position={[0, 0.42, 0.19]} scale={[1, 0.9, 0.4]}>
+          <sphereGeometry args={[0.16, 16, 16]} />
+          <meshStandardMaterial color="#FFFFFF" roughness={0.9} transparent opacity={0.65} />
         </mesh>
 
-        {/* 2 Tai tròn */}
-        <mesh position={[-0.21, 1.18, 0]} castShadow>
-          <sphereGeometry args={[0.095, 14, 14]} />
-          <meshStandardMaterial color={profile.furColor} roughness={0.8} />
-        </mesh>
-        <mesh position={[0.21, 1.18, 0]} castShadow>
-          <sphereGeometry args={[0.095, 14, 14]} />
-          <meshStandardMaterial color={profile.furColor} roughness={0.8} />
+        {/* Đuôi gấu tròn phía sau */}
+        <mesh position={[0, 0.29, -0.23]} castShadow>
+          <sphereGeometry args={[0.09, 14, 14]} />
+          <meshStandardMaterial color={profile.furColor} roughness={0.85} />
         </mesh>
 
-        {/* Mõm sáng */}
-        <mesh position={[0, 0.89, 0.23]} scale={[1.1, 0.85, 0.7]}>
-          <sphereGeometry args={[0.11, 14, 14]} />
-          <meshStandardMaterial color={profile.snoutColor} roughness={0.8} />
-        </mesh>
+        {/* Đầu gấu Chibi + Phụ kiện */}
+        <group ref={headRef}>
+          {/* Khối đầu bầu bĩnh */}
+          <mesh position={[0, 0.99, 0]} scale={[1.08, 0.95, 1.0]} castShadow>
+            <sphereGeometry args={[0.33, 24, 24]} />
+            <meshStandardMaterial color={profile.furColor} roughness={0.82} />
+          </mesh>
 
-        {/* Mũi & 2 Mắt */}
-        <mesh position={[0, 0.92, 0.31]}>
-          <sphereGeometry args={[0.032, 10, 10]} />
-          <meshStandardMaterial color="#3E2723" />
-        </mesh>
-        <mesh position={[-0.1, 0.98, 0.25]}>
-          <sphereGeometry args={[0.028, 10, 10]} />
-          <meshStandardMaterial color="#212121" />
-        </mesh>
-        <mesh position={[0.1, 0.98, 0.25]}>
-          <sphereGeometry args={[0.028, 10, 10]} />
-          <meshStandardMaterial color="#212121" />
-        </mesh>
+          {/* 2 Tai tròn + Lòng tai hồng phấn */}
+          <group position={[-0.26, 1.24, -0.02]}>
+            <mesh castShadow>
+              <sphereGeometry args={[0.115, 16, 16]} />
+              <meshStandardMaterial color={profile.furColor} roughness={0.82} />
+            </mesh>
+            <mesh position={[0, 0, 0.065]} scale={[0.62, 0.62, 0.4]}>
+              <sphereGeometry args={[0.11, 14, 14]} />
+              <meshStandardMaterial color={profile.innerEarColor} roughness={0.85} />
+            </mesh>
+          </group>
 
-        {/* Tay trái & Tay phải */}
-        <mesh ref={leftArmRef} position={[-0.3, 0.56, 0.04]} castShadow>
-          <capsuleGeometry args={[0.075, 0.22, 8, 12]} />
-          <meshStandardMaterial color={profile.furColor} roughness={0.8} />
-        </mesh>
-        <mesh ref={rightArmRef} position={[0.3, 0.56, 0.04]} castShadow>
-          <capsuleGeometry args={[0.075, 0.22, 8, 12]} />
-          <meshStandardMaterial color={profile.furColor} roughness={0.8} />
-        </mesh>
+          <group position={[0.26, 1.24, -0.02]}>
+            <mesh castShadow>
+              <sphereGeometry args={[0.115, 16, 16]} />
+              <meshStandardMaterial color={profile.furColor} roughness={0.82} />
+            </mesh>
+            <mesh position={[0, 0, 0.065]} scale={[0.62, 0.62, 0.4]}>
+              <sphereGeometry args={[0.11, 14, 14]} />
+              <meshStandardMaterial color={profile.innerEarColor} roughness={0.85} />
+            </mesh>
+          </group>
 
-        {/* 2 Chân */}
-        <mesh position={[-0.13, 0.14, 0]} castShadow>
-          <capsuleGeometry args={[0.08, 0.14, 8, 12]} />
-          <meshStandardMaterial color={profile.furColor} roughness={0.8} />
+          {/* Mõm kem bầu */}
+          <mesh position={[0, 0.93, 0.27]} scale={[1.15, 0.85, 0.72]}>
+            <sphereGeometry args={[0.125, 16, 16]} />
+            <meshStandardMaterial color={profile.snoutColor} roughness={0.8} />
+          </mesh>
+
+          {/* Mũi hình oval dễ thương */}
+          <mesh position={[0, 0.96, 0.365]} scale={[1.25, 0.85, 0.8]}>
+            <sphereGeometry args={[0.035, 12, 12]} />
+            <meshStandardMaterial color="#3E2723" roughness={0.4} />
+          </mesh>
+
+          {/* 2 Mắt đen bóng có đốm sáng trắng (catchlights) */}
+          <group position={[-0.125, 1.01, 0.285]}>
+            <mesh>
+              <sphereGeometry args={[0.036, 14, 14]} />
+              <meshStandardMaterial color="#1E1815" roughness={0.15} />
+            </mesh>
+            <mesh position={[0.012, 0.014, 0.028]}>
+              <sphereGeometry args={[0.011, 8, 8]} />
+              <meshBasicMaterial color="#FFFFFF" />
+            </mesh>
+          </group>
+          <group position={[0.125, 1.01, 0.285]}>
+            <mesh>
+              <sphereGeometry args={[0.036, 14, 14]} />
+              <meshStandardMaterial color="#1E1815" roughness={0.15} />
+            </mesh>
+            <mesh position={[0.012, 0.014, 0.028]}>
+              <sphereGeometry args={[0.011, 8, 8]} />
+              <meshBasicMaterial color="#FFFFFF" />
+            </mesh>
+          </group>
+
+          {/* 2 Má hồng pastel siêu cute */}
+          <mesh position={[-0.21, 0.93, 0.24]} scale={[1.2, 0.72, 0.4]}>
+            <sphereGeometry args={[0.055, 12, 12]} />
+            <meshStandardMaterial color={profile.blushColor} roughness={0.9} />
+          </mesh>
+          <mesh position={[0.21, 0.93, 0.24]} scale={[1.2, 0.72, 0.4]}>
+            <sphereGeometry args={[0.055, 12, 12]} />
+            <meshStandardMaterial color={profile.blushColor} roughness={0.9} />
+          </mesh>
+
+          {/* Phụ kiện đặc trưng theo vai trò */}
+          <BearRoleAccessory
+            accessory={profile.accessory}
+            accentColor={profile.accentColor}
+          />
+        </group>
+
+        {/* Tay trái */}
+        <group ref={leftArmRef} position={[-0.33, 0.56, 0.03]}>
+          <mesh position={[0, -0.08, 0]} castShadow>
+            <capsuleGeometry args={[0.082, 0.2, 8, 14]} />
+            <meshStandardMaterial color={profile.furColor} roughness={0.82} />
+          </mesh>
+        </group>
+
+        {/* Tay phải (cầm tách cà phê nhỏ khi ở quầy cà phê) */}
+        <group ref={rightArmRef} position={[0.33, 0.56, 0.03]}>
+          <mesh position={[0, -0.08, 0]} castShadow>
+            <capsuleGeometry args={[0.082, 0.2, 8, 14]} />
+            <meshStandardMaterial color={profile.furColor} roughness={0.82} />
+          </mesh>
+          {agent.activity === 'coffee' && (
+            <mesh position={[0, -0.22, 0.1]} castShadow>
+              <cylinderGeometry args={[0.055, 0.048, 0.12, 14]} />
+              <meshStandardMaterial color="#FFFFFF" roughness={0.3} />
+            </mesh>
+          )}
+        </group>
+
+        {/* 2 Chân mũm mĩm */}
+        <mesh position={[-0.145, 0.13, 0.02]} castShadow>
+          <capsuleGeometry args={[0.09, 0.13, 8, 14]} />
+          <meshStandardMaterial color={profile.furColor} roughness={0.82} />
         </mesh>
-        <mesh position={[0.13, 0.14, 0]} castShadow>
-          <capsuleGeometry args={[0.08, 0.14, 8, 12]} />
-          <meshStandardMaterial color={profile.furColor} roughness={0.8} />
+        <mesh position={[0.145, 0.13, 0.02]} castShadow>
+          <capsuleGeometry args={[0.09, 0.13, 8, 14]} />
+          <meshStandardMaterial color={profile.furColor} roughness={0.82} />
         </mesh>
       </group>
 
-      {/* 1 thẻ Html duy nhất cho cả bong bóng thoại & nhãn tên (an toàn trên OrthographicCamera) */}
-      <Html position={[0, 1.56, 0]} center zIndexRange={[10, 0]}>
+      {/* Bong bóng thoại & nhãn tên bám trên đầu */}
+      <Html position={[0, 1.72, 0]} center zIndexRange={[10, 0]}>
         <div className="pointer-events-none flex flex-col items-center">
           {bubble && <SpeechBubble text={bubble.text} tone={bubble.tone} />}
           <div

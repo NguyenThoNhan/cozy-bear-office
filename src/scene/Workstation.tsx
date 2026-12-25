@@ -7,28 +7,46 @@ interface WorkstationProps {
 }
 
 export function Workstation({ config }: WorkstationProps) {
-  const { position, rotationY, chairColor, accentColor } = config;
+  const { position, rotationY, chairColor, accentColor, isBoss } = config;
+  const deskWidth = isBoss ? 2.75 : 2.35;
+  const deskDepth = isBoss ? 1.28 : 1.18;
+  const halfW = deskWidth / 2 - 0.16;
+  const halfD = deskDepth / 2 - 0.14;
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Mặt bàn */}
+      {/* Mặt bàn gỗ bo tròn */}
       <RoundedBox
-        args={[2.2, 0.12, 1.2]}
+        args={[deskWidth, 0.12, deskDepth]}
         radius={0.05}
         smoothness={4}
         position={[0, 0.78, 0]}
         castShadow
         receiveShadow
       >
-        <meshStandardMaterial color={PALETTE.woodLight} roughness={0.6} />
+        <meshStandardMaterial color={PALETTE.woodLight} roughness={0.55} />
       </RoundedBox>
 
-      {/* 4 Chân bàn */}
+      {/* Hộc tủ mini bên phải bàn */}
+      <group position={[halfW - 0.28, 0.36, 0]}>
+        <RoundedBox args={[0.56, 0.68, deskDepth - 0.2]} radius={0.04} castShadow receiveShadow>
+          <meshStandardMaterial color={PALETTE.creamBg} roughness={0.7} />
+        </RoundedBox>
+        {/* 2 ngăn kéo pastel */}
+        <RoundedBox args={[0.48, 0.24, 0.04]} radius={0.015} position={[0, 0.15, (deskDepth - 0.2) / 2]}>
+          <meshStandardMaterial color={chairColor} roughness={0.6} />
+        </RoundedBox>
+        <RoundedBox args={[0.48, 0.24, 0.04]} radius={0.015} position={[0, -0.15, (deskDepth - 0.2) / 2]}>
+          <meshStandardMaterial color={chairColor} roughness={0.6} />
+        </RoundedBox>
+      </group>
+
+      {/* Chân bàn gỗ */}
       {[
-        [-0.95, 0.38, -0.48],
-        [0.95, 0.38, -0.48],
-        [-0.95, 0.38, 0.48],
-        [0.95, 0.38, 0.48],
+        [-halfW, 0.38, -halfD],
+        [-halfW, 0.38, halfD],
+        [halfW, 0.38, -halfD],
+        [halfW, 0.38, halfD],
       ].map((legPos, idx) => (
         <mesh
           key={idx}
@@ -36,73 +54,136 @@ export function Workstation({ config }: WorkstationProps) {
           castShadow
           receiveShadow
         >
-          <cylinderGeometry args={[0.045, 0.04, 0.76, 12]} />
+          <cylinderGeometry args={[0.045, 0.038, 0.76, 12]} />
           <meshStandardMaterial color={PALETTE.woodDark} roughness={0.7} />
         </mesh>
       ))}
 
-      {/* Laptop: Thân máy */}
+      {/* Tấm lót chuột pastel */}
       <RoundedBox
-        args={[0.62, 0.03, 0.42]}
-        radius={0.01}
-        position={[0, 0.855, -0.05]}
-        castShadow
+        args={[1.15, 0.016, 0.56]}
+        radius={0.008}
+        position={[-0.1, 0.848, -0.05]}
+        receiveShadow
       >
-        <meshStandardMaterial color={PALETTE.laptopBody} roughness={0.4} />
+        <meshStandardMaterial color={chairColor} roughness={0.9} />
       </RoundedBox>
 
-      {/* Laptop: Màn hình */}
-      <group position={[0, 1.05, -0.24]} rotation={[-0.18, 0, 0]}>
-        <RoundedBox args={[0.62, 0.4, 0.03]} radius={0.01} castShadow>
-          <meshStandardMaterial color={PALETTE.laptopBody} roughness={0.4} />
+      {/* Bàn phím rời & chuột nhỏ */}
+      <RoundedBox args={[0.48, 0.025, 0.18]} radius={0.01} position={[-0.16, 0.865, -0.16]} castShadow>
+        <meshStandardMaterial color="#FFFFFF" roughness={0.4} />
+      </RoundedBox>
+      <RoundedBox args={[0.09, 0.025, 0.13]} radius={0.02} position={[0.24, 0.865, -0.16]} castShadow>
+        <meshStandardMaterial color="#FFFFFF" roughness={0.4} />
+      </RoundedBox>
+
+      {/* Laptop đặt phía trước (hơi thấp & thanh mảnh để lộ rõ mặt gấu hướng ra camera) */}
+      <group position={[-0.15, 0.855, 0.16]} rotation={[0, Math.PI, 0]}>
+        <RoundedBox args={[0.62, 0.028, 0.38]} radius={0.01} castShadow>
+          <meshStandardMaterial color={PALETTE.laptopBody} roughness={0.35} />
         </RoundedBox>
-        <mesh position={[0, 0, 0.018]}>
-          <planeGeometry args={[0.54, 0.33]} />
+        <group position={[0, 0.17, -0.18]} rotation={[-0.22, 0, 0]}>
+          <RoundedBox args={[0.62, 0.36, 0.028]} radius={0.01} castShadow>
+            <meshStandardMaterial color={PALETTE.laptopBody} roughness={0.35} />
+          </RoundedBox>
+          {/* Logo gấu mini phía sau nắp laptop (hướng về camera) */}
+          <mesh position={[0, 0, -0.016]}>
+            <circleGeometry args={[0.045, 16]} />
+            <meshStandardMaterial color={accentColor} />
+          </mesh>
+          {/* Màn hình phát sáng dịu */}
+          <mesh position={[0, 0, 0.016]}>
+            <planeGeometry args={[0.55, 0.3]} />
+            <meshStandardMaterial
+              color={PALETTE.screenGlow}
+              emissive={PALETTE.screenGlow}
+              emissiveIntensity={0.4}
+            />
+          </mesh>
+        </group>
+      </group>
+
+      {/* Đèn bàn pastel bên trái */}
+      <group position={[-halfW + 0.2, 0.84, 0.2]}>
+        <mesh position={[0, 0.02, 0]} castShadow>
+          <cylinderGeometry args={[0.11, 0.13, 0.04, 16]} />
+          <meshStandardMaterial color={accentColor} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.22, 0]} rotation={[0, 0, -0.18]} castShadow>
+          <cylinderGeometry args={[0.02, 0.02, 0.4, 10]} />
+          <meshStandardMaterial color={PALETTE.woodDark} />
+        </mesh>
+        <mesh position={[0.08, 0.42, 0]} rotation={[0, 0, -0.35]} castShadow>
+          <coneGeometry args={[0.14, 0.18, 16]} />
           <meshStandardMaterial
-            color={PALETTE.screenGlow}
-            emissive={PALETTE.screenGlow}
+            color={PALETTE.lampWarm}
+            emissive={PALETTE.lampWarm}
             emissiveIntensity={0.35}
+            roughness={0.4}
           />
         </mesh>
       </group>
 
-      {/* Cốc nước pastel trên bàn */}
-      <mesh position={[0.72, 0.91, 0.12]} castShadow>
-        <cylinderGeometry args={[0.06, 0.055, 0.14, 16]} />
+      {/* Chậu sen đá nhỏ & tách nước bên phải */}
+      <group position={[halfW - 0.16, 0.84, 0.22]}>
+        <mesh position={[0, 0.07, 0]} castShadow>
+          <cylinderGeometry args={[0.08, 0.065, 0.14, 14]} />
+          <meshStandardMaterial color={PALETTE.plantPot} roughness={0.7} />
+        </mesh>
+        <mesh position={[0, 0.17, 0]} castShadow>
+          <dodecahedronGeometry args={[0.085, 0]} />
+          <meshStandardMaterial color={PALETTE.plantLeaf} roughness={0.8} />
+        </mesh>
+      </group>
+
+      <mesh position={[halfW - 0.44, 0.91, -0.14]} castShadow>
+        <cylinderGeometry args={[0.055, 0.05, 0.13, 16]} />
         <meshStandardMaterial color={accentColor} roughness={0.3} />
       </mesh>
 
-      {/* Ghế ngồi pastel */}
-      <group position={[0, 0, 0.92]}>
-        {/* Đệm ghế */}
+      {/* Chi tiết riêng bàn Boss: Bảng tên vàng & Cúp sao */}
+      {isBoss && (
+        <group position={[0.45, 0.85, 0.36]}>
+          <RoundedBox args={[0.46, 0.12, 0.1]} radius={0.02} castShadow>
+            <meshStandardMaterial color={PALETTE.goldAccent} roughness={0.35} metalness={0.2} />
+          </RoundedBox>
+          <mesh position={[0.4, 0.04, -0.05]} castShadow>
+            <cylinderGeometry args={[0.06, 0.08, 0.08, 12]} />
+            <meshStandardMaterial color={PALETTE.woodDark} />
+          </mesh>
+          <mesh position={[0.4, 0.17, -0.05]} castShadow>
+            <octahedronGeometry args={[0.09, 0]} />
+            <meshStandardMaterial color={PALETTE.goldAccent} roughness={0.25} metalness={0.3} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Ghế ngồi pastel đặt phía -Z để bé gấu ngồi quay mặt về phía camera */}
+      <group position={[0, 0, -0.92]}>
         <RoundedBox
-          args={[0.72, 0.12, 0.68]}
-          radius={0.05}
-          position={[0, 0.46, 0]}
+          args={[0.76, 0.13, 0.7]}
+          radius={0.06}
+          position={[0, 0.45, 0]}
           castShadow
           receiveShadow
         >
           <meshStandardMaterial color={chairColor} roughness={0.8} />
         </RoundedBox>
-
-        {/* Tựa lưng */}
         <RoundedBox
-          args={[0.72, 0.52, 0.12]}
-          radius={0.05}
-          position={[0, 0.74, 0.28]}
+          args={[0.76, 0.56, 0.13]}
+          radius={0.06}
+          position={[0, 0.74, -0.29]}
           castShadow
           receiveShadow
         >
           <meshStandardMaterial color={chairColor} roughness={0.8} />
         </RoundedBox>
-
-        {/* Trụ ghế & đế */}
-        <mesh position={[0, 0.23, 0]} castShadow>
+        <mesh position={[0, 0.22, 0]} castShadow>
           <cylinderGeometry args={[0.04, 0.04, 0.42, 12]} />
           <meshStandardMaterial color={PALETTE.woodDark} />
         </mesh>
         <mesh position={[0, 0.03, 0]} receiveShadow>
-          <cylinderGeometry args={[0.28, 0.3, 0.06, 16]} />
+          <cylinderGeometry args={[0.28, 0.31, 0.06, 16]} />
           <meshStandardMaterial color={PALETTE.woodDark} />
         </mesh>
       </group>

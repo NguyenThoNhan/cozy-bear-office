@@ -9,10 +9,10 @@ import { Environment } from './Environment';
 import { BearAgent } from './BearAgent';
 
 const CAMERA_CONFIG = {
-  position: [14, 13, 14] as [number, number, number],
-  zoom: 48,
-  near: -50,
-  far: 100,
+  position: [18, 16, 18] as [number, number, number],
+  zoom: 38,
+  near: -60,
+  far: 120,
 };
 
 const GL_CONFIG = { antialias: true };
@@ -48,20 +48,22 @@ export function OfficeCanvas() {
         style={CANVAS_STYLE}
         onPointerMissed={() => selectAgent(null)}
       >
-        <ambientLight intensity={0.75} color="#FFF5EB" />
-        <hemisphereLight args={['#FFF8F0', '#E8D5C4', 0.6]} />
+        {/* Ánh sáng môi trường ấm áp dịu mắt */}
+        <ambientLight intensity={0.78} color="#FFF6EC" />
+        <hemisphereLight args={['#FFF9F2', '#E8D2BE', 0.65]} />
 
+        {/* Ánh sáng nắng chính phủ trọn phòng 18x16 */}
         <directionalLight
-          position={[10, 18, 12]}
-          intensity={1.15}
-          color="#FFF3E0"
+          position={[14, 22, 16]}
+          intensity={1.18}
+          color="#FFF3DF"
           castShadow
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
-          shadow-camera-left={-10}
-          shadow-camera-right={10}
-          shadow-camera-top={10}
-          shadow-camera-bottom={-10}
+          shadow-camera-left={-14}
+          shadow-camera-right={14}
+          shadow-camera-top={14}
+          shadow-camera-bottom={-14}
           shadow-bias={-0.0005}
         />
 
@@ -73,11 +75,11 @@ export function OfficeCanvas() {
         ))}
 
         <ContactShadows
-          position={[0, -0.31, 0]}
-          opacity={0.25}
-          scale={22}
-          blur={2.2}
-          far={6}
+          position={[0, -0.36, 0]}
+          opacity={0.22}
+          scale={28}
+          blur={2.4}
+          far={8}
           color="#8D6E63"
         />
 
@@ -85,8 +87,8 @@ export function OfficeCanvas() {
           makeDefault
           enableDamping
           dampingFactor={0.08}
-          minZoom={30}
-          maxZoom={95}
+          minZoom={22}
+          maxZoom={88}
           minPolarAngle={Math.PI / 6}
           maxPolarAngle={Math.PI / 2.4}
         />
