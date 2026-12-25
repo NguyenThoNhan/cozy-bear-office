@@ -1,18 +1,32 @@
-import { Coffee, Laptop, Moon, RotateCcw, X } from 'lucide-react';
-import { AGENT_PROFILES, SHARED_SPOTS } from '../config/agents';
+import {
+  Coffee,
+  Flame,
+  Laptop,
+  MessageCircleHeart,
+  Moon,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import { AGENT_PROFILES } from '../config/agents';
 import { useOfficeStore } from '../store/useOfficeStore';
 import { useTaskStore } from '../store/useTaskStore';
+import { BearAvatar } from './BearAvatar';
 
 const ACTIVITY_LABELS: Record<string, string> = {
-  working: 'Đang làm việc ở bàn 💻',
+  working: 'Đang làm việc 💻',
+  overtime: 'Đang tăng ca OT 🔥',
   walking: 'Đang di chuyển 🐾',
   coffee: 'Đang pha cà phê ☕',
-  sleeping: 'Đang ngủ sofa 💤',
+  sleeping: 'Đang ngủ 💤',
+  briefing: 'Đang họp nhanh 📢',
 };
 
 export function AgentInspector() {
   const selectedAgentId = useTaskStore((s) => s.selectedAgentId);
   const selectAgent = useTaskStore((s) => s.selectAgent);
+  const setFocusedAgent = useTaskStore((s) => s.setFocusedAgent);
+  const setResultOpen = useTaskStore((s) => s.setResultOpen);
+  const mode = useTaskStore((s) => s.mode);
   const bubble = useTaskStore((s) =>
     selectedAgentId ? s.bubbles[selectedAgentId] : undefined
   );
@@ -41,124 +55,158 @@ export function AgentInspector() {
     );
   };
 
+  const handleOvertime = () => {
+    setAgentBusy(selectedAgentId, true);
+    sendAgentTo(
+      selectedAgentId,
+      'overtime',
+      profile.deskSeat,
+      profile.deskFacingY,
+      120
+    );
+  };
+
   const handleGoCoffee = () => {
     setAgentBusy(selectedAgentId, true);
     sendAgentTo(
       selectedAgentId,
       'coffee',
-      SHARED_SPOTS.coffeeQueue,
-      Math.PI,
+      profile.coffeeSpot,
+      profile.coffeeFacingY,
       90
     );
   };
 
-  const handleGoSofa = () => {
+  const handleGoSleep = () => {
     setAgentBusy(selectedAgentId, true);
     sendAgentTo(
       selectedAgentId,
       'sleeping',
-      SHARED_SPOTS.sofaNap,
-      -Math.PI / 4,
-      90
+      profile.sleepSpot,
+      profile.sleepFacingY,
+      180
     );
   };
 
+  const handleAskDirectly = () => {
+    setFocusedAgent(selectedAgentId);
+    setResultOpen(true);
+    selectAgent(null);
+  };
+
   return (
-    <aside className="fixed top-20 left-4 z-40 w-72 rounded-3xl bg-white/90 p-4 shadow-md backdrop-blur-md border border-[#FFD6E0] animate-bubble-pop">
+    <aside className="cozy-glass cozy-card-shadow fixed top-20 left-3.5 z-40 w-[285px] rounded-[26px] p-4 border-2 border-[#FFD6E0] animate-bubble-pop">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div
-            className="flex h-10 w-10 items-center justify-center rounded-2xl border-2 border-white shadow-sm text-lg"
-            style={{ backgroundColor: profile.shirtColor }}
-          >
-            🐻
-          </div>
+          <BearAvatar agentId={selectedAgentId} size={46} />
           <div>
-            <h2 className="text-sm font-bold text-[#5D4037]">{profile.name}</h2>
-            <p className="text-[11px] font-medium text-[#8D6E63]">
+            <h2 className="text-sm font-bold text-[#5A3D33]">{profile.name}</h2>
+            <span
+              className="mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold text-[#5A3D33]"
+              style={{ backgroundColor: profile.shirtColor }}
+            >
               {profile.role}
-            </p>
+            </span>
           </div>
         </div>
         <button
           type="button"
           onClick={() => selectAgent(null)}
-          className="rounded-xl p-1 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#5D4037] transition-colors cursor-pointer"
+          className="cozy-btn rounded-xl p-1 text-[#8E6E62] hover:bg-[#FFE9EF] hover:text-[#5A3D33] cursor-pointer"
           aria-label="Đóng thẻ nhân vật"
         >
           <X size={16} />
         </button>
       </div>
 
-      <div className="mt-3 space-y-2 rounded-2xl bg-[#FFF8F0] p-3 text-xs border border-[#F3E5D8]">
-        <div className="flex items-center justify-between">
-          <span className="text-[#8D6E63]">Trạng thái</span>
-          <span className="font-bold text-[#5D4037]">
+      <div className="mt-3 space-y-2 rounded-2xl bg-[#FFF8F1] p-3 text-xs border border-[#F3E2D4]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[#8E6E62] font-medium">Trạng thái</span>
+          <span className="font-bold text-[#5A3D33]">
             {ACTIVITY_LABELS[agent.activity] ?? agent.activity}
           </span>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-[#8D6E63]">Chế độ</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[#8E6E62] font-medium">Chế độ</span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
               isBusyWithTask
-                ? 'bg-[#C7F0DB] text-[#355B48]'
+                ? 'bg-[#C7F0DB] text-[#295942]'
                 : agent.isBusy
-                  ? 'bg-[#FFF0B8] text-[#6D5223]'
-                  : 'bg-[#FFE9EF] text-[#B36078]'
+                  ? 'bg-[#FFF0B8] text-[#6E5019]'
+                  : 'bg-[#FFE9EF] text-[#B85C79]'
             }`}
           >
             {isBusyWithTask
-              ? 'Đang xử lý Demo'
+              ? mode === 'ai'
+                ? 'Đang xử lý AI'
+                : 'Đang xử lý'
               : agent.isBusy
                 ? 'Điều khiển tay'
-                : 'Auto Life'}
+                : 'Theo lịch thực'}
           </span>
         </div>
         {bubble && (
-          <div className="rounded-xl bg-white px-2.5 py-1.5 text-[11px] text-[#5D4037] border border-[#FFD6E0]">
+          <div className="rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5A3D33] border border-[#FFD6E0]">
             “{bubble.text}”
           </div>
         )}
       </div>
 
-      <p className="mt-3 mb-1.5 text-[11px] font-bold text-[#8D6E63]">
-        Điều khiển hành động nhanh
+      <button
+        type="button"
+        onClick={handleAskDirectly}
+        className="cozy-btn mt-3 flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#FFD6E0] hover:bg-[#F7B7C8] px-3 py-2 text-xs font-bold text-[#5A3D33] cursor-pointer shadow-2xs"
+      >
+        <MessageCircleHeart size={14} />
+        Hỏi riêng {profile.name}
+      </button>
+
+      <p className="mt-3 mb-1.5 text-[11px] font-bold text-[#8E6E62]">
+        Điều khiển nhanh
       </p>
       <div className="grid grid-cols-2 gap-1.5">
         <button
           type="button"
           onClick={handleGoDesk}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF8F0] hover:bg-[#FFD6E0] px-2.5 py-2 text-[11px] font-bold text-[#5D4037] border border-[#F3E5D8] transition-colors cursor-pointer"
+          className="cozy-btn flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF8F1] hover:bg-[#FFD6E0] px-2.5 py-2 text-[11px] font-bold text-[#5A3D33] border border-[#F3E2D4] cursor-pointer"
         >
           <Laptop size={13} />
-          Về bàn
+          Làm việc
+        </button>
+        <button
+          type="button"
+          onClick={handleOvertime}
+          className="cozy-btn flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF8F1] hover:bg-[#FFE4CC] px-2.5 py-2 text-[11px] font-bold text-[#7C3E12] border border-[#F3E2D4] cursor-pointer"
+        >
+          <Flame size={13} />
+          Tăng ca OT
         </button>
         <button
           type="button"
           onClick={handleGoCoffee}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF8F0] hover:bg-[#C7F0DB] px-2.5 py-2 text-[11px] font-bold text-[#5D4037] border border-[#F3E5D8] transition-colors cursor-pointer"
+          className="cozy-btn flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF8F1] hover:bg-[#C7F0DB] px-2.5 py-2 text-[11px] font-bold text-[#5A3D33] border border-[#F3E2D4] cursor-pointer"
         >
           <Coffee size={13} />
           Pha cà phê
         </button>
         <button
           type="button"
-          onClick={handleGoSofa}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF8F0] hover:bg-[#E2D9F3] px-2.5 py-2 text-[11px] font-bold text-[#5D4037] border border-[#F3E5D8] transition-colors cursor-pointer"
+          onClick={handleGoSleep}
+          className="cozy-btn flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF8F1] hover:bg-[#E5DCF7] px-2.5 py-2 text-[11px] font-bold text-[#4E3B78] border border-[#F3E2D4] cursor-pointer"
         >
           <Moon size={13} />
-          Ngủ sofa
-        </button>
-        <button
-          type="button"
-          onClick={() => releaseAgentToAuto(selectedAgentId)}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-[#F5EFEA] hover:bg-[#EBDED3] px-2.5 py-2 text-[11px] font-bold text-[#5D4037] border border-[#E5D5C7] transition-colors cursor-pointer"
-        >
-          <RotateCcw size={13} />
-          Auto Life
+          Đi ngủ
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => releaseAgentToAuto(selectedAgentId)}
+        className="cozy-btn mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F5ECE4] hover:bg-[#EBDED3] px-2.5 py-1.5 text-[11px] font-bold text-[#5A3D33] border border-[#E5D5C7] cursor-pointer"
+      >
+        <RotateCcw size={12} />
+        Quay lại lịch thời gian thực
+      </button>
     </aside>
   );
 }

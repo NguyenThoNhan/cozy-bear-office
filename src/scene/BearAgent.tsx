@@ -17,6 +17,7 @@ interface BearAgentProps {
 
 const ACTIVITY_BADGE: Record<string, string> = {
   working: '💻',
+  overtime: '🔥',
   walking: '🐾',
   coffee: '☕',
   sleeping: '💤',
@@ -158,6 +159,12 @@ export function BearAgent({ id }: BearAgentProps) {
   const headRef = useRef<THREE.Group>(null);
   const leftArmRef = useRef<THREE.Group>(null);
   const rightArmRef = useRef<THREE.Group>(null);
+  const leftEyeRef = useRef<THREE.Group>(null);
+  const rightEyeRef = useRef<THREE.Group>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+  const blinkPhaseRef = useRef(
+    id === 'boss' ? 0.5 : id === 'seo' ? 1.7 : id === 'content' ? 2.9 : 4.1
+  );
 
   const posRef = useRef<[number, number]>([...agent.position]);
   const waypointIndexRef = useRef(0);
@@ -165,12 +172,12 @@ export function BearAgent({ id }: BearAgentProps) {
   useEffect(() => {
     if (groupRef.current) {
       groupRef.current.position.set(posRef.current[0], 0, posRef.current[1]);
-      groupRef.current.rotation.y = agent.targetFacingY;
+      groupRef.current.rotation.y = profile.deskFacingY;
     }
     return () => {
       document.body.style.cursor = 'auto';
     };
-  }, []);
+  }, [profile.deskFacingY]);
 
   useEffect(() => {
     waypointIndexRef.current = 0;
@@ -220,11 +227,12 @@ export function BearAgent({ id }: BearAgentProps) {
       group.rotation.y = lerpAngle(group.rotation.y, agent.targetFacingY, 0.14);
       body.rotation.z = THREE.MathUtils.lerp(body.rotation.z, 0, 0.15);
 
-      if (agent.activity === 'working') {
-        const typingSpeed = isTaskActive ? 24 : 15;
-        const typingAmp = isTaskActive ? 0.26 : 0.16;
+      if (agent.activity === 'working' || agent.activity === 'overtime') {
+        const isOT = agent.activity === 'overtime';
+        const typingSpeed = isTaskActive ? 24 : isOT ? 19 : 15;
+        const typingAmp = isTaskActive ? 0.26 : isOT ? 0.2 : 0.16;
         body.position.y = 0.06 + Math.sin(t * 3) * 0.012;
-        if (head) head.rotation.z = Math.sin(t * 2.5) * 0.05;
+        if (head) head.rotation.z = Math.sin(t * (isOT ? 3.2 : 2.5)) * 0.055;
         if (leftArmRef.current && rightArmRef.current) {
           leftArmRef.current.rotation.x = -0.95 + Math.sin(t * typingSpeed) * typingAmp;
           rightArmRef.current.rotation.x = -0.95 - Math.sin(t * typingSpeed) * typingAmp;
@@ -258,6 +266,21 @@ export function BearAgent({ id }: BearAgentProps) {
 
     group.position.set(posRef.current[0], 0, posRef.current[1]);
     liveAgentPositions[id] = [posRef.current[0], posRef.current[1]];
+
+    // Chớp mắt tự nhiên để các bé gấu sinh động hơn
+    const blinkCycle = (t + blinkPhaseRef.current) % 4.6;
+    const isBlinking =
+      agent.activity === 'sleeping' ||
+      (blinkCycle > 4.4 && blinkCycle < 4.56);
+    const eyeScaleY = isBlinking ? 0.14 : 1;
+    if (leftEyeRef.current) leftEyeRef.current.scale.y = eyeScaleY;
+    if (rightEyeRef.current) rightEyeRef.current.scale.y = eyeScaleY;
+
+    // Vòng sáng dưới chân nhịp nhẹ
+    if (ringRef.current) {
+      const pulse = 1 + Math.sin(t * 4) * 0.06;
+      ringRef.current.scale.set(pulse, pulse, 1);
+    }
   });
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
@@ -279,12 +302,12 @@ export function BearAgent({ id }: BearAgentProps) {
     >
       {/* Vòng sáng pastel dưới chân */}
       {(isSelected || isTaskActive) && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.048, 0]}>
+        <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.048, 0]}>
           <ringGeometry args={[0.46, 0.62, 32]} />
           <meshBasicMaterial
-            color={isSelected ? '#F5ACC0' : '#7DD3B0'}
+            color={isSelected ? '#F5A3B8' : '#7DD3B0'}
             transparent
-            opacity={0.88}
+            opacity={0.9}
           />
         </mesh>
       )}
@@ -349,14 +372,22 @@ export function BearAgent({ id }: BearAgentProps) {
             <meshStandardMaterial color={profile.snoutColor} roughness={0.8} />
           </mesh>
 
-          {/* Mũi hình oval dễ thương */}
+          {/* Mũi hình oval dễ thương + nụ cười nhỏ */}
           <mesh position={[0, 0.96, 0.365]} scale={[1.25, 0.85, 0.8]}>
             <sphereGeometry args={[0.035, 12, 12]} />
             <meshStandardMaterial color="#3E2723" roughness={0.4} />
           </mesh>
+          <mesh position={[-0.024, 0.922, 0.36]} rotation={[0, 0, Math.PI * 0.9]}>
+            <torusGeometry args={[0.024, 0.007, 8, 12, Math.PI]} />
+            <meshStandardMaterial color="#4E342E" roughness={0.6} />
+          </mesh>
+          <mesh position={[0.024, 0.922, 0.36]} rotation={[0, 0, Math.PI * 0.9]}>
+            <torusGeometry args={[0.024, 0.007, 8, 12, Math.PI]} />
+            <meshStandardMaterial color="#4E342E" roughness={0.6} />
+          </mesh>
 
-          {/* 2 Mắt đen bóng có đốm sáng trắng (catchlights) */}
-          <group position={[-0.125, 1.01, 0.285]}>
+          {/* 2 Mắt đen bóng có đốm sáng trắng (catchlights) + chớp mắt */}
+          <group ref={leftEyeRef} position={[-0.125, 1.01, 0.285]}>
             <mesh>
               <sphereGeometry args={[0.036, 14, 14]} />
               <meshStandardMaterial color="#1E1815" roughness={0.15} />
@@ -366,7 +397,7 @@ export function BearAgent({ id }: BearAgentProps) {
               <meshBasicMaterial color="#FFFFFF" />
             </mesh>
           </group>
-          <group position={[0.125, 1.01, 0.285]}>
+          <group ref={rightEyeRef} position={[0.125, 1.01, 0.285]}>
             <mesh>
               <sphereGeometry args={[0.036, 14, 14]} />
               <meshStandardMaterial color="#1E1815" roughness={0.15} />
@@ -428,16 +459,27 @@ export function BearAgent({ id }: BearAgentProps) {
       </group>
 
       {/* Bong bóng thoại & nhãn tên bám trên đầu */}
-      <Html position={[0, 1.72, 0]} center zIndexRange={[10, 0]}>
+      <Html position={[0, 1.74, 0]} center zIndexRange={[10, 0]}>
         <div className="pointer-events-none flex flex-col items-center">
+          {!bubble && agent.activity === 'sleeping' && (
+            <div className="mb-1 flex items-center gap-0.5 text-xs font-extrabold text-[#6E56A6] drop-shadow-xs animate-float-gentle">
+              <span>Z</span>
+              <span className="text-[10px] -mt-1">z</span>
+              <span className="text-[9px] -mt-2">z</span>
+            </div>
+          )}
           {bubble && <SpeechBubble text={bubble.text} tone={bubble.tone} />}
           <div
-            className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-[#5D4037] shadow-sm border whitespace-nowrap transition-colors ${
+            className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-[#5A3D33] shadow-sm border-2 whitespace-nowrap transition-colors backdrop-blur-xs ${
               isSelected
-                ? 'bg-[#FFD6E0] border-[#EC8AA6]'
+                ? 'bg-[#FFD6E0] border-white'
                 : isTaskActive
-                  ? 'bg-[#E5F7EE] border-[#7DD3B0]'
-                  : 'bg-white/90 border-[#FFD6E0]'
+                  ? 'bg-[#DDF7EA] border-[#7DD3B0]'
+                  : agent.activity === 'overtime'
+                    ? 'bg-[#FFE8D1] border-[#F4BC86]'
+                    : agent.activity === 'sleeping'
+                      ? 'bg-[#ECE6FA] border-[#C9BBE8] text-[#4E3B78]'
+                      : 'bg-white/92 border-[#FFD6E0]'
             }`}
           >
             <span>{ACTIVITY_BADGE[agent.activity] ?? '✨'}</span>

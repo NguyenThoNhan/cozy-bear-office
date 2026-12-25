@@ -1,7 +1,12 @@
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import type { AgentId } from '../config/agents';
 import type { BubbleTone } from './mockScenarios';
-import { buildUserTaskPrompt, OFFICE_SYSTEM_PROMPT } from './prompts';
+import {
+  buildUserTaskPrompt,
+  OFFICE_SYSTEM_PROMPT,
+  type ConversationTurn,
+  type OfficeTimeContext,
+} from './prompts';
 
 export interface ModelOption {
   id: string;
@@ -13,17 +18,12 @@ export const RECOMMENDED_MODELS: ModelOption[] = [
   {
     id: 'gemini-3.5-flash-lite',
     label: 'Gemini 3.5 Flash-Lite (Khuyên dùng)',
-    note: 'Nhanh, hỗ trợ Free Tier & JSON chuẩn',
+    note: 'Nhanh, mượt, tối ưu Free Tier & JSON chuẩn',
   },
   {
     id: 'gemini-3.8-flash',
     label: 'Gemini 3.8 Flash',
-    note: 'Thông minh hơn cho tác vụ phức tạp, có Free Tier',
-  },
-  {
-    id: 'gemini-2.5-flash-lite',
-    label: 'Gemini 2.5 Flash-Lite',
-    note: 'Dự phòng siêu nhẹ, tốc độ phản hồi nhanh',
+    note: 'Thông minh hơn cho câu hỏi khó & lập trình',
   },
 ];
 
@@ -38,7 +38,9 @@ export interface AIWorkflowStep {
 }
 
 export interface AIWorkflowPayload {
+  originalQuestion: string;
   title: string;
+  chatReply: string;
   steps: AIWorkflowStep[];
   outputMarkdown: string;
 }
@@ -48,11 +50,17 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
   properties: {
     title: {
       type: Type.STRING,
-      description: 'Tiêu đề ngắn gọn (5-12 từ) cho báo cáo kết quả',
+      description: 'Tiêu đề ngắn gọn bám sát ý gốc câu hỏi của Boss (không đổi nghĩa)',
+    },
+    chatReply: {
+      type: Type.STRING,
+      description:
+        'Câu trả lời TRỰC TIẾP, chính xác và đầy đủ trọng tâm cho câu hỏi gốc của Boss (2-6 câu)',
     },
     steps: {
       type: Type.ARRAY,
-      description: 'Đúng 5 bước phối hợp giữa boss, seo, content, it và boss chốt lại',
+      description:
+        'Từ 2 đến 5 bước làm việc của đúng những bé gấu liên quan tới câu hỏi (không gượng ép SEO/IT nếu không cần)',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -66,7 +74,7 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
           },
           bubbleText: {
             type: Type.STRING,
-            description: 'Câu thoại ngắn dễ thương tối đa 10 từ hiện trên đầu bé gấu',
+            description: 'Câu thoại ngắn tối đa 9 từ hiện trên đầu bé gấu 3D',
           },
           bubbleTone: {
             type: Type.STRING,
@@ -74,7 +82,7 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
           },
           logText: {
             type: Type.STRING,
-            description: '1-2 câu mô tả chi tiết đóng góp của bé gấu ở bước này',
+            description: '1-2 câu chuyên nghiệp bám sát đúng câu hỏi gốc của Boss',
           },
         },
         required: ['agentId', 'stepLabel', 'bubbleText', 'bubbleTone', 'logText'],
@@ -82,41 +90,75 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
     },
     outputMarkdown: {
       type: Type.STRING,
-      description: 'Báo cáo kết quả hoàn chỉnh định dạng Markdown sạch, không dùng bảng pipe',
+      description:
+        'Câu trả lời chi tiết hoàn chỉnh định dạng Markdown sạch, trả lời thẳng câu hỏi gốc, không dùng bảng pipe',
     },
   },
-  required: ['title', 'steps', 'outputMarkdown'],
+  required: ['title', 'chatReply', 'steps', 'outputMarkdown'],
 };
 
 const VALID_AGENT_IDS = new Set<AgentId>(['boss', 'seo', 'content', 'it']);
 const VALID_TONES = new Set<BubbleTone>(['thinking', 'working', 'done', 'chat']);
 
-function stripJsonCodeFence(raw: string): string {
+function extractJsonString(raw: string): string {
   const trimmed = raw.trim();
-  if (trimmed.startsWith('```')) {
-    return trimmed
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```\$/, '')
-      .trim();
+  const withoutFence = trimmed.startsWith('```')
+    ? trimmed
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim()
+    : trimmed;
+
+  if (withoutFence.startsWith('{') && withoutFence.endsWith('}')) {
+    return withoutFence;
   }
-  return trimmed;
+
+  const firstBrace = withoutFence.indexOf('{');
+  const lastBrace = withoutFence.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return withoutFence.slice(firstBrace, lastBrace + 1);
+  }
+
+  return withoutFence;
 }
 
-function normalizePayload(raw: unknown, fallbackPrompt: string): AIWorkflowPayload {
+function deriveSummaryFromMarkdown(markdown: string): string {
+  const cleaned = markdown
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/^#+\s*/gm, '')
+    .replace(/^>\s*/gm, '')
+    .replace(/[*_`]/g, '')
+    .trim();
+
+  const firstChunk = cleaned.split(/\n{2,}/)[0]?.trim() ?? '';
+  if (firstChunk.length > 280) {
+    return `${firstChunk.slice(0, 277).trim()}...`;
+  }
+  return firstChunk || 'Team gấu đã hoàn tất câu trả lời cho câu hỏi của Boss.';
+}
+
+function normalizePayload(raw: unknown, exactPrompt: string): AIWorkflowPayload {
   if (!raw || typeof raw !== 'object') {
     throw new Error('Phản hồi từ AI không đúng định dạng JSON.');
   }
 
   const obj = raw as Record<string, unknown>;
+  const cleanPrompt = exactPrompt.trim();
+
   const title =
     typeof obj.title === 'string' && obj.title.trim()
       ? obj.title.trim()
-      : `Kết quả: ${fallbackPrompt.slice(0, 48)}`;
+      : cleanPrompt;
 
   const outputMarkdown =
     typeof obj.outputMarkdown === 'string' && obj.outputMarkdown.trim()
       ? obj.outputMarkdown.trim()
-      : '# Kết quả công việc\n\nTeam gấu đã hoàn tất yêu cầu nhưng nội dung phản hồi đang trống.';
+      : `**Câu trả lời cho:** ${cleanPrompt}\n\nPhản hồi chi tiết từ AI đang trống, Boss thử gửi lại nhé.`;
+
+  const chatReply =
+    typeof obj.chatReply === 'string' && obj.chatReply.trim()
+      ? obj.chatReply.trim()
+      : deriveSummaryFromMarkdown(outputMarkdown);
 
   const rawSteps = Array.isArray(obj.steps) ? obj.steps : [];
   const normalizedSteps: AIWorkflowStep[] = rawSteps
@@ -139,12 +181,12 @@ function normalizePayload(raw: unknown, fallbackPrompt: string): AIWorkflowPaylo
         bubbleText:
           typeof step.bubbleText === 'string' && step.bubbleText.trim()
             ? step.bubbleText.trim().slice(0, 72)
-            : 'Đang phối hợp cùng team!',
+            : 'Đang trả lời câu hỏi của Boss!',
         bubbleTone,
         logText:
           typeof step.logText === 'string' && step.logText.trim()
             ? step.logText.trim()
-            : 'Đã hoàn thành phần việc được giao.',
+            : 'Đã hoàn thành phần đóng góp cho đúng câu hỏi của Boss.',
       };
     })
     .filter((s): s is AIWorkflowStep => s !== null);
@@ -152,15 +194,17 @@ function normalizePayload(raw: unknown, fallbackPrompt: string): AIWorkflowPaylo
   if (normalizedSteps.length === 0) {
     normalizedSteps.push({
       agentId: 'boss',
-      stepLabel: 'Hoàn tất tổng hợp',
-      bubbleText: 'Xong rồi! Mở khung Kết quả xem nhé ✨',
+      stepLabel: 'Hoàn tất trả lời',
+      bubbleText: 'Đã trả lời xong câu hỏi của Boss!',
       bubbleTone: 'done',
-      logText: 'Boss Bear đã tổng hợp xong báo cáo từ Gemini AI.',
+      logText: `Boss Bear đã tổng hợp câu trả lời trực tiếp cho: "${cleanPrompt}".`,
     });
   }
 
   return {
+    originalQuestion: cleanPrompt,
     title,
+    chatReply,
     steps: normalizedSteps,
     outputMarkdown,
   };
@@ -184,7 +228,7 @@ export function formatGeminiError(error: unknown): string {
     return 'API Key đã chạm giới hạn lượt gọi miễn phí (Rate Limit 429). Hãy đợi vài chục giây rồi thử lại hoặc chuyển sang Demo Mode.';
   }
   if (lower.includes('404') || lower.includes('not found')) {
-    return 'Model đã chọn không khả dụng với API Key hiện tại. Hãy thử đổi sang model khác trong Cài đặt AI (VD: gemini-3.5-flash-lite).';
+    return 'Model đã chọn không khả dụng với API Key hiện tại. Hãy thử đổi sang gemini-3.5-flash-lite hoặc gemini-3.8-flash trong Cài đặt AI.';
   }
   if (lower.includes('failed to fetch') || lower.includes('network')) {
     return 'Không thể kết nối tới máy chủ Google AI. Vui lòng kiểm tra kết nối mạng của bạn.';
@@ -228,6 +272,9 @@ export async function generateOfficeWorkflow(params: {
   apiKey: string;
   model: string;
   prompt: string;
+  targetAgent?: AgentId | null;
+  history?: ConversationTurn[];
+  timeContext?: OfficeTimeContext;
 }): Promise<AIWorkflowPayload> {
   const cleanKey = params.apiKey.trim();
   const cleanModel = params.model.trim() || DEFAULT_GEMINI_MODEL;
@@ -240,12 +287,16 @@ export async function generateOfficeWorkflow(params: {
     const ai = new GoogleGenAI({ apiKey: cleanKey });
     const response = await ai.models.generateContent({
       model: cleanModel,
-      contents: buildUserTaskPrompt(params.prompt),
+      contents: buildUserTaskPrompt(params.prompt, {
+        targetAgent: params.targetAgent,
+        history: params.history,
+        timeContext: params.timeContext,
+      }),
       config: {
         systemInstruction: OFFICE_SYSTEM_PROMPT,
         responseMimeType: 'application/json',
         responseSchema: WORKFLOW_RESPONSE_SCHEMA,
-        temperature: 0.7,
+        temperature: 0.45,
       },
     });
 
@@ -254,7 +305,7 @@ export async function generateOfficeWorkflow(params: {
       throw new Error('Gemini AI không trả về nội dung. Vui lòng thử lại.');
     }
 
-    const parsed: unknown = JSON.parse(stripJsonCodeFence(rawText));
+    const parsed: unknown = JSON.parse(extractJsonString(rawText));
     return normalizePayload(parsed, params.prompt);
   } catch (err) {
     throw new Error(formatGeminiError(err));

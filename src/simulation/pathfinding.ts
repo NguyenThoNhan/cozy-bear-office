@@ -20,8 +20,8 @@ const OBSTACLES: RectObstacle[] = [
   { minX: -5.8, maxX: -3.0, minZ: 4.0, maxZ: 5.4 },   // Bàn Content
   { minX: 3.8, maxX: 6.6, minZ: 1.8, maxZ: 3.2 },     // Bàn IT
   { minX: -1.2, maxX: 1.2, minZ: -5.5, maxZ: -3.3 },  // Bàn họp trung tâm
-  { minX: 4.6, maxX: 6.4, minZ: -3.9, maxZ: -2.5 },   // Bàn trà Lounge
-  { minX: 3.9, maxX: 7.2, minZ: -6.4, maxZ: -5.6 },   // Tựa lưng Sofa
+  { minX: 4.7, maxX: 6.3, minZ: -3.9, maxZ: -2.5 },   // Bàn trà Lounge
+  { minX: 3.9, maxX: 7.2, minZ: -6.4, maxZ: -5.55 },  // Tựa lưng Sofa
   { minX: -8.8, maxX: -7.5, minZ: -5.9, maxZ: -3.1 }, // Kệ sách
   { minX: -8.8, maxX: -7.3, minZ: -0.1, maxZ: 3.1 },  // Quầy cà phê
 ];
