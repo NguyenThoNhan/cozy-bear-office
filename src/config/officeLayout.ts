@@ -55,6 +55,8 @@ export const FURNITURE_POSITIONS = {
   meetingTable: [0.0, 0, -4.4] as [number, number, number],
   sofa: [5.5, 0, -5.6] as [number, number, number],
   loungeTable: [5.5, 0, -3.2] as [number, number, number],
+  napMatLeft: [3.8, 0, -3.15] as [number, number, number],
+  napMatRight: [7.15, 0, -3.15] as [number, number, number],
   floorLamp: [7.6, 0, -5.8] as [number, number, number],
   coffeeBar: [-8.1, 0, 1.5] as [number, number, number],
   plants: [

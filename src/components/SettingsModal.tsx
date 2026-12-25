@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -18,36 +18,49 @@ import {
   testGeminiConnection,
 } from '../agents/geminiClient';
 import { useTaskStore } from '../store/useTaskStore';
+import { BearAvatar } from './BearAvatar';
 
 export function SettingsModal() {
   const isSettingsOpen = useTaskStore((s) => s.isSettingsOpen);
-  const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
   const savedApiKey = useTaskStore((s) => s.apiKey);
   const savedModel = useTaskStore((s) => s.model);
   const savedMode = useTaskStore((s) => s.mode);
+
+  if (!isSettingsOpen) return null;
+
+  return (
+    <SettingsModalBody
+      key={`${savedMode}-${savedModel}-${savedApiKey.length}`}
+      savedApiKey={savedApiKey}
+      savedModel={savedModel}
+      savedMode={savedMode}
+    />
+  );
+}
+
+function SettingsModalBody({
+  savedApiKey,
+  savedModel,
+  savedMode,
+}: {
+  savedApiKey: string;
+  savedModel: string;
+  savedMode: 'demo' | 'ai';
+}) {
+  const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
   const saveAISettings = useTaskStore((s) => s.saveAISettings);
-  const setMode = useTaskStore((s) => s.setMode);
   const clearApiKey = useTaskStore((s) => s.clearApiKey);
 
   const [apiKeyInput, setApiKeyInput] = useState(savedApiKey);
-  const [modelInput, setModelInput] = useState(savedModel);
+  const [modelInput, setModelInput] = useState(savedModel || DEFAULT_GEMINI_MODEL);
+  const [draftMode, setDraftMode] = useState<'demo' | 'ai'>(savedMode);
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    if (isSettingsOpen) {
-      setApiKeyInput(savedApiKey);
-      setModelInput(savedModel || DEFAULT_GEMINI_MODEL);
-      setTestResult(null);
-      setShowKey(false);
-    }
-  }, [isSettingsOpen, savedApiKey, savedModel]);
-
-  if (!isSettingsOpen) return null;
+  const keyInputRef = useRef<HTMLInputElement>(null);
 
   const isPresetModel = RECOMMENDED_MODELS.some((m) => m.id === modelInput);
 
@@ -70,61 +83,68 @@ export function SettingsModal() {
 
   const handleSave = () => {
     const hasKey = Boolean(apiKeyInput.trim());
-    saveAISettings(apiKeyInput, modelInput, hasKey);
+    if (draftMode === 'ai' && !hasKey) {
+      setTestResult({
+        type: 'error',
+        message: 'Hãy dán Gemini API Key trước khi bật chế độ Gemini AI Thật nhé!',
+      });
+      keyInputRef.current?.focus();
+      return;
+    }
+    saveAISettings(apiKeyInput, modelInput, draftMode === 'ai' && hasKey);
     setSettingsOpen(false);
   };
 
   const handleClearKey = () => {
     clearApiKey();
     setApiKeyInput('');
+    setDraftMode('demo');
     setTestResult(null);
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#5D4037]/25 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#5A3D33]/25 p-4 backdrop-blur-xs"
       onClick={() => setSettingsOpen(false)}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-3xl bg-[#FFFDF9] shadow-xl border border-[#FFD6E0] animate-bubble-pop"
+        className="w-full max-w-md overflow-hidden rounded-[28px] bg-[#FFFDF9] cozy-card-shadow border-2 border-[#FFD6E0] animate-bubble-pop"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#F3E5D8] bg-[#FFF8F0] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#F3E2D4] bg-gradient-to-r from-[#FFF3F7] via-[#FFF9F2] to-[#EFFAF4] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#FFD6E0] text-[#5D4037]">
-              <KeyRound size="{17}"/>
-            </div>
+            <BearAvatar agentId="it" size={38} className="rounded-full" />
             <div>
-              <h2 className="text-sm font-bold text-[#5D4037]">
-                Cài đặt AI (1 API Key duy nhất)
+              <h2 className="text-sm font-bold text-[#5A3D33]">
+                Cài đặt AI cho văn phòng
               </h2>
-              <p className="text-[11px] text-[#8D6E63]">
-                Lưu cục bộ trên trình duyệt • Không gửi về máy chủ trung gian
+              <p className="text-[11px] font-medium text-[#8E6E62]">
+                Lưu cục bộ trên trình duyệt • An toàn &amp; riêng tư
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setSettingsOpen(false)}
-            className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#5D4037] transition-colors cursor-pointer"
+            className="cozy-btn rounded-xl p-1.5 text-[#8E6E62] hover:bg-[#FFE9EF] hover:text-[#5A3D33] cursor-pointer"
             aria-label="Đóng cài đặt AI"
           >
-            <X size="{16}"/>
+            <X size={16} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="space-y-4 p-5 text-xs text-[#5D4037]">
-          {/* Chọn nhanh chế độ */}
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#FFF8F0] p-1.5 border border-[#F3E5D8]">
+        <div className="space-y-4 p-5 text-xs text-[#5A3D33]">
+          {/* Mode Selector */}
+          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#FFF6EC] p-1.5 border border-[#F3E2D4]">
             <button
               type="button"
-              onClick={() => setMode('demo')}
-              className={`rounded-xl py-2 font-bold transition-colors cursor-pointer ${
-                savedMode === 'demo'
-                  ? 'bg-[#FFF0B8] text-[#6D5223] shadow-xs'
-                  : 'text-[#8D6E63] hover:text-[#5D4037]'
+              onClick={() => setDraftMode('demo')}
+              className={`cozy-btn rounded-xl py-2.5 font-bold cursor-pointer ${
+                draftMode === 'demo'
+                  ? 'bg-[#FFF0B8] text-[#6E5019] shadow-xs'
+                  : 'text-[#8E6E62] hover:text-[#5A3D33]'
               }`}
             >
               🧸 Chế độ Demo
@@ -132,66 +152,71 @@ export function SettingsModal() {
             <button
               type="button"
               onClick={() => {
-                if (apiKeyInput.trim()) {
-                  saveAISettings(apiKeyInput, modelInput, true);
+                setDraftMode('ai');
+                if (!apiKeyInput.trim()) {
+                  keyInputRef.current?.focus();
                 }
               }}
-              className={`rounded-xl py-2 font-bold transition-colors cursor-pointer ${
-                savedMode === 'ai'
-                  ? 'bg-[#C7F0DB] text-[#355B48] shadow-xs'
-                  : 'text-[#8D6E63] hover:text-[#5D4037]'
+              className={`cozy-btn rounded-xl py-2.5 font-bold cursor-pointer ${
+                draftMode === 'ai'
+                  ? 'bg-[#C7F0DB] text-[#295942] shadow-xs'
+                  : 'text-[#8E6E62] hover:text-[#5A3D33]'
               }`}
             >
               ✨ Gemini AI Thật
             </button>
           </div>
 
-          {/* Ô nhập Gemini API Key */}
+          {/* API Key Input */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="gemini-api-key"
-                className="font-bold text-[#5D4037]"
+                className="flex items-center gap-1 font-bold text-[#5A3D33]"
               >
+                <KeyRound size={12} className="text-[#EC8AA6]" />
                 Gemini API Key (Free Tier)
               </label>
               <a
-                href="[https://aistudio.google.com/apikey](https://aistudio.google.com/apikey)"
+                href="https://aistudio.google.com/apikey"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B36078] hover:underline"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B85C79] hover:underline"
               >
                 Lấy key miễn phí
-                <ExternalLink size="{11}"/>
+                <ExternalLink size={11} />
               </a>
             </div>
-            <div className="flex items-center gap-1.5 rounded-2xl bg-white px-3 py-2 border border-[#E8D5C4] focus-within:border-[#F7B2C4]">
+            <div className="flex items-center gap-1.5 rounded-2xl bg-white px-3 py-2.5 border-2 border-[#EFE0D2] focus-within:border-[#F5A3B8] transition-colors">
               <input
+                ref={keyInputRef}
                 id="gemini-api-key"
                 type={showKey ? 'text' : 'password'}
                 value={apiKeyInput}
                 onChange={(e) => {
-                  setApiKeyInput(e.target.value);
+                  const val = e.target.value;
+                  setApiKeyInput(val);
+                  if (val.trim()) setDraftMode('ai');
                   setTestResult(null);
                 }}
                 placeholder="Dán AIza... vào đây"
                 autoComplete="off"
-                className="flex-1 bg-transparent text-xs font-medium text-[#5D4037] placeholder:text-[#B5A096] focus:outline-none"
+                className="flex-1 bg-transparent text-xs font-semibold text-[#5A3D33] placeholder:text-[#B9A296] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowKey((v) => !v)}
-                className="rounded-lg p-1 text-[#8D6E63] hover:bg-[#FFF8F0] cursor-pointer"
+                className="rounded-lg p-1 text-[#8E6E62] hover:bg-[#FFF6EC] cursor-pointer"
                 title={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
               >
-                {showKey ? <EyeOff size="{14}"/> : <Eye size="{14}"/>}
+                {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
           </div>
 
-          {/* Chọn Model */}
+          {/* Model Selector */}
           <div className="space-y-1.5">
-            <label htmlFor="gemini-model" className="font-bold text-[#5D4037]">
+            <label htmlFor="gemini-model" className="font-bold text-[#5A3D33]">
               Model Gemini sử dụng
             </label>
             <select
@@ -203,7 +228,7 @@ export function SettingsModal() {
                   setTestResult(null);
                 }
               }}
-              className="w-full rounded-2xl bg-white px-3 py-2.5 text-xs font-semibold text-[#5D4037] border border-[#E8D5C4] focus:border-[#F7B2C4] focus:outline-none cursor-pointer"
+              className="w-full rounded-2xl bg-white px-3 py-2.5 text-xs font-semibold text-[#5A3D33] border-2 border-[#EFE0D2] focus:border-[#F5A3B8] focus:outline-none cursor-pointer"
             >
               {RECOMMENDED_MODELS.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -222,46 +247,46 @@ export function SettingsModal() {
                 setTestResult(null);
               }}
               placeholder="Hoặc gõ tên model tùy chỉnh (VD: gemini-3.5-flash-lite)"
-              className="w-full rounded-2xl bg-[#FFF8F0] px-3 py-1.5 text-[11px] font-mono text-[#6D4C41] border border-[#EFE3D8] focus:border-[#F7B2C4] focus:outline-none"
+              className="w-full rounded-2xl bg-[#FFF6EC] px-3 py-1.5 text-[11px] font-mono text-[#6D4C41] border border-[#EFE0D2] focus:border-[#F5A3B8] focus:outline-none"
             />
           </div>
 
-          {/* Thông báo kết quả kiểm tra */}
+          {/* Connection Test Feedback */}
           {testResult && (
             <div
-              className={`flex items-start gap-2 rounded-2xl px-3 py-2.5 text-[11px] font-semibold border ${
+              className={`flex items-start gap-2 rounded-2xl px-3 py-2.5 text-[11px] font-semibold border animate-bubble-pop ${
                 testResult.type === 'success'
-                  ? 'bg-[#F2FBF6] border-[#9EDAC0] text-[#2F5B45]'
-                  : 'bg-[#FFF3F6] border-[#F7B2C4] text-[#9A3C58]'
+                  ? 'bg-[#EFFAF4] border-[#9EDAC0] text-[#295942]'
+                  : 'bg-[#FFF2F6] border-[#F7B2C4] text-[#9E3556]'
               }`}
             >
               {testResult.type === 'success' ? (
-                <CheckCircle2 className="shrink-0 mt-0.5" size="{15}"/>
+                <CheckCircle2 className="shrink-0 mt-0.5" size={15} />
               ) : (
-                <AlertCircle className="shrink-0 mt-0.5" size="{15}"/>
+                <AlertCircle className="shrink-0 mt-0.5" size={15} />
               )}
               <span>{testResult.message}</span>
             </div>
           )}
 
-          <p className="rounded-2xl bg-[#FFF8F0] px-3 py-2 text-[11px] leading-relaxed text-[#8D6E63] border border-[#F3E5D8]">
-            💡 Mỗi nhiệm vụ chỉ dùng <strong>1 lần gọi API duy nhất</strong> để cả 4 bé gấu phối hợp, giúp tối ưu hạn mức miễn phí của Google AI Studio.
+          <p className="rounded-2xl bg-[#FFF8F1] px-3 py-2 text-[11px] leading-relaxed text-[#8E6E62] border border-[#F3E2D4]">
+            💡 Mỗi câu hỏi chỉ gọi Gemini <strong>1 lần duy nhất</strong> để cả 4 bé gấu phối hợp trả lời đúng trọng tâm câu hỏi của bạn, tiết kiệm tối đa lượt miễn phí!
           </p>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-2 border-t border-[#F3E5D8] bg-[#FFF8F0] px-5 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-t border-[#F3E2D4] bg-[#FFF8F1] px-5 py-3.5">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleTest}
               disabled={testing || !apiKeyInput.trim()}
-              className="flex items-center gap-1.5 rounded-xl bg-white hover:bg-[#E5F7EE] disabled:opacity-45 disabled:cursor-not-allowed px-3 py-2 text-xs font-bold text-[#355B48] border border-[#9EDAC0] transition-colors cursor-pointer"
+              className="cozy-btn flex items-center gap-1.5 rounded-2xl bg-white hover:bg-[#EFFAF4] disabled:opacity-45 disabled:cursor-not-allowed px-3 py-2 text-xs font-bold text-[#295942] border border-[#9EDAC0] cursor-pointer"
             >
               {testing ? (
-                <Loader2 className="animate-spin" size="{13}"/>
+                <Loader2 className="animate-spin" size={13} />
               ) : (
-                <Wifi size="{13}"/>
+                <Wifi size={13} />
               )}
               Kiểm tra
             </button>
@@ -270,9 +295,9 @@ export function SettingsModal() {
                 type="button"
                 onClick={handleClearKey}
                 title="Xóa API Key đã lưu"
-                className="flex items-center gap-1 rounded-xl bg-white hover:bg-[#FFF0F3] px-2.5 py-2 text-xs font-bold text-[#B36078] border border-[#FFD6E0] transition-colors cursor-pointer"
+                className="cozy-btn flex items-center gap-1 rounded-2xl bg-white hover:bg-[#FFE9EF] px-2.5 py-2 text-xs font-bold text-[#B85C79] border border-[#FFD6E0] cursor-pointer"
               >
-                <Trash2 size="{13}"/>
+                <Trash2 size={13} />
               </button>
             )}
           </div>
@@ -280,10 +305,10 @@ export function SettingsModal() {
           <button
             type="button"
             onClick={handleSave}
-            className="flex items-center gap-1.5 rounded-xl bg-[#FFD6E0] hover:bg-[#F7B2C4] px-4 py-2 text-xs font-bold text-[#5D4037] transition-colors cursor-pointer"
+            className="cozy-btn flex items-center gap-1.5 rounded-2xl bg-[#FFD6E0] hover:bg-[#F7B7C8] px-4 py-2 text-xs font-bold text-[#5A3D33] cursor-pointer shadow-2xs"
           >
-            <Sparkles size="{13}"/>
-            {apiKeyInput.trim() ? 'Lưu & Bật AI' : 'Dùng Demo Mode'}
+            <Sparkles size={13} />
+            {draftMode === 'ai' ? 'Lưu & Bật AI' : 'Dùng Demo Mode'}
           </button>
         </div>
       </div>

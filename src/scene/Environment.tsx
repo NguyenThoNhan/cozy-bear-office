@@ -1,11 +1,149 @@
+import { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
+import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import {
   DESK_LAYOUTS,
   FURNITURE_POSITIONS,
   OFFICE_BOUNDS,
 } from '../config/officeLayout';
+import { useOfficeStore } from '../store/useOfficeStore';
 import { Workstation } from './Workstation';
+
+function CoffeeSteam() {
+  const puff1 = useRef<THREE.Mesh>(null);
+  const puff2 = useRef<THREE.Mesh>(null);
+  const puff3 = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    const refs = [puff1.current, puff2.current, puff3.current];
+    refs.forEach((mesh, idx) => {
+      if (!mesh) return;
+      const cycle = (t * 0.55 + idx * 0.33) % 1;
+      mesh.position.y = 1.28 + cycle * 0.65;
+      mesh.position.x = -0.08 + Math.sin(t * 2 + idx * 2) * 0.05;
+      const s = 0.045 + cycle * 0.06;
+      mesh.scale.set(s, s, s);
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      mat.opacity = (1 - cycle) * 0.52;
+    });
+  });
+
+  return (
+    <group>
+      <mesh ref={puff1} position={[-0.08, 1.35, 0.04]}>
+        <sphereGeometry args={[1, 10, 10]} />
+        <meshStandardMaterial color="#FFFFFF" transparent opacity={0.4} roughness={1} />
+      </mesh>
+      <mesh ref={puff2} position={[-0.08, 1.35, 0.04]}>
+        <sphereGeometry args={[1, 10, 10]} />
+        <meshStandardMaterial color="#FFFFFF" transparent opacity={0.4} roughness={1} />
+      </mesh>
+      <mesh ref={puff3} position={[-0.08, 1.35, 0.04]}>
+        <sphereGeometry args={[1, 10, 10]} />
+        <meshStandardMaterial color="#FFFFFF" transparent opacity={0.4} roughness={1} />
+      </mesh>
+    </group>
+  );
+}
+
+function FairyLightsAndBunting() {
+  const bulbColors = [
+    PALETTE.lampWarm,
+    PALETTE.pinkPastel,
+    PALETTE.butterYellow,
+    PALETTE.mintPastel,
+    PALETTE.lavenderPastel,
+  ];
+  const flags = [
+    PALETTE.pinkPastel,
+    PALETTE.butterYellow,
+    PALETTE.mintPastel,
+    PALETTE.lavenderPastel,
+    PALETTE.peachPastel,
+  ];
+
+  return (
+    <group>
+      {/* Dây đèn fairy lung linh trên tường sau */}
+      {Array.from({ length: 13 }).map((_, idx) => {
+        const x = -7.6 + idx * 1.26;
+        const sag = Math.sin((idx / 12) * Math.PI) * 0.42;
+        return (
+          <mesh key={idx} position={[x, 3.88 - sag, -7.74]}>
+            <sphereGeometry args={[0.085, 12, 12]} />
+            <meshStandardMaterial
+              color={bulbColors[idx % bulbColors.length]}
+              emissive={PALETTE.lampWarm}
+              emissiveIntensity={0.85}
+              roughness={0.3}
+            />
+          </mesh>
+        );
+      })}
+
+      {/* Dây cờ tam giác pastel phía trên bảng trắng */}
+      {Array.from({ length: 9 }).map((_, idx) => {
+        const x = -2.4 + idx * 0.6;
+        return (
+          <mesh
+            key={idx}
+            position={[x, 3.35, -7.75]}
+            rotation={[0, 0, Math.PI]}
+          >
+            <coneGeometry args={[0.2, 0.32, 3]} />
+            <meshStandardMaterial
+              color={flags[idx % flags.length]}
+              roughness={0.85}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+function AnimatedWallClock() {
+  const hourHandRef = useRef<THREE.Mesh>(null);
+  const minuteHandRef = useRef<THREE.Mesh>(null);
+
+  useFrame(() => {
+    const mins = useOfficeStore.getState().virtualMinutes;
+    const hAngle = -((mins % 720) / 720) * Math.PI * 2;
+    const mAngle = -((mins % 60) / 60) * Math.PI * 2;
+    if (hourHandRef.current) hourHandRef.current.rotation.z = hAngle;
+    if (minuteHandRef.current) minuteHandRef.current.rotation.z = mAngle;
+  });
+
+  return (
+    <group position={[-8.84, 2.7, -1.3]} rotation={[0, Math.PI / 2, 0]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.46, 0.46, 0.08, 24]} />
+        <meshStandardMaterial color={PALETTE.mintPastel} roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 0, 0.045]}>
+        <circleGeometry args={[0.37, 24]} />
+        <meshStandardMaterial color="#FFFFFF" />
+      </mesh>
+      <group position={[0, 0, 0.056]}>
+        <mesh ref={hourHandRef}>
+          <boxGeometry args={[0.035, 0.22, 0.012]} />
+          <meshStandardMaterial color={PALETTE.coffeeDark} />
+        </mesh>
+        <mesh ref={minuteHandRef}>
+          <boxGeometry args={[0.026, 0.3, 0.012]} />
+          <meshStandardMaterial color={PALETTE.pinkDeep} />
+        </mesh>
+        <mesh>
+          <sphereGeometry args={[0.032, 10, 10]} />
+          <meshStandardMaterial color={PALETTE.goldAccent} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
 
 function PottedPlant({ position }: { position: [number, number, number] }) {
   return (
@@ -43,16 +181,44 @@ function SunlitWindow({
   rotationY?: number;
   width?: number;
 }) {
+  const glassMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const targetDay = useRef(new THREE.Color('#DFF6FF'));
+  const targetSunset = useRef(new THREE.Color('#FFD9B8'));
+  const targetNight = useRef(new THREE.Color('#323A69'));
+
+  useFrame(() => {
+    const mat = glassMatRef.current;
+    if (!mat) return;
+    const office = useOfficeStore.getState();
+    const mins = ((office.virtualMinutes % 1440) + 1440) % 1440;
+    const hour = mins / 60;
+
+    if (office.sleepForced || hour >= 20 || hour < 5.5) {
+      mat.color.lerp(targetNight.current, 0.06);
+      mat.emissive.lerp(targetNight.current, 0.06);
+      mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, 0.35, 0.06);
+    } else if (hour >= 17.25 && hour < 20) {
+      mat.color.lerp(targetSunset.current, 0.06);
+      mat.emissive.lerp(targetSunset.current, 0.06);
+      mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, 0.48, 0.06);
+    } else {
+      mat.color.lerp(targetDay.current, 0.06);
+      mat.emissive.lerp(targetDay.current, 0.06);
+      mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, 0.55, 0.06);
+    }
+  });
+
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       {/* Khung gỗ */}
       <RoundedBox args={[width, 2.2, 0.14]} radius={0.04} castShadow>
         <meshStandardMaterial color={PALETTE.woodLight} roughness={0.6} />
       </RoundedBox>
-      {/* Kính trời xanh nắng sớm */}
+      {/* Kính trời đổi màu theo giờ thực */}
       <mesh position={[0, 0, 0.08]}>
         <planeGeometry args={[width - 0.32, 1.88]} />
         <meshStandardMaterial
+          ref={glassMatRef}
           color="#DFF6FF"
           emissive="#E8F9FF"
           emissiveIntensity={0.55}
@@ -268,6 +434,31 @@ function CozyLounge() {
         </mesh>
       </group>
 
+      {/* 2 Nệm ngủ trưa / ngủ đêm pastel kèm gối êm (cho 4 bé gấu không bị chồng lên nhau) */}
+      <group position={FURNITURE_POSITIONS.napMatLeft} rotation={[0, 0.25, 0]}>
+        <RoundedBox args={[1.05, 0.16, 1.35]} radius={0.07} position={[0, 0.08, 0]} castShadow receiveShadow>
+          <meshStandardMaterial color={PALETTE.lavenderPastel} roughness={0.95} />
+        </RoundedBox>
+        <RoundedBox args={[0.72, 0.14, 0.36]} radius={0.06} position={[0, 0.2, -0.4]} castShadow>
+          <meshStandardMaterial color="#FFFFFF" roughness={0.92} />
+        </RoundedBox>
+        <RoundedBox args={[0.98, 0.08, 0.65]} radius={0.04} position={[0, 0.17, 0.25]} castShadow>
+          <meshStandardMaterial color={PALETTE.lavenderDeep} roughness={0.9} />
+        </RoundedBox>
+      </group>
+
+      <group position={FURNITURE_POSITIONS.napMatRight} rotation={[0, -0.25, 0]}>
+        <RoundedBox args={[1.05, 0.16, 1.35]} radius={0.07} position={[0, 0.08, 0]} castShadow receiveShadow>
+          <meshStandardMaterial color={PALETTE.butterYellow} roughness={0.95} />
+        </RoundedBox>
+        <RoundedBox args={[0.72, 0.14, 0.36]} radius={0.06} position={[0, 0.2, -0.4]} castShadow>
+          <meshStandardMaterial color="#FFFFFF" roughness={0.92} />
+        </RoundedBox>
+        <RoundedBox args={[0.98, 0.08, 0.65]} radius={0.04} position={[0, 0.17, 0.25]} castShadow>
+          <meshStandardMaterial color={PALETTE.peachPastel} roughness={0.9} />
+        </RoundedBox>
+      </group>
+
       {/* Đèn cây đứng ánh sáng ấm */}
       <group position={FURNITURE_POSITIONS.floorLamp}>
         <mesh position={[0, 0.04, 0]} receiveShadow>
@@ -319,11 +510,12 @@ function CoffeeBar({ position }: { position: [number, number, number] }) {
         <meshStandardMaterial color="#FFFFFF" />
       </mesh>
 
-      {/* Bình cà phê */}
+      {/* Bình cà phê + hơi nước ấm */}
       <mesh position={[-0.08, 1.11, 0.04]} castShadow>
         <cylinderGeometry args={[0.11, 0.13, 0.26, 16]} />
         <meshStandardMaterial color={PALETTE.coffeeDark} roughness={0.3} />
       </mesh>
+      <CoffeeSteam />
 
       {/* Khay bánh ngọt có chụp kính */}
       <group position={[0.72, 1.0, 0]}>
@@ -356,40 +548,50 @@ function CoffeeBar({ position }: { position: [number, number, number] }) {
 function WallDecor() {
   return (
     <group>
-      {/* 2 khung tranh pastel trên tường sau phía khu Boss */}
+      {/* Tranh gấu mặt trời pastel trên tường sau phía khu Boss */}
       <group position={[-5.4, 2.55, -7.84]}>
-        <RoundedBox args={[1.3, 1.0, 0.08]} radius={0.03} castShadow>
+        <RoundedBox args={[1.45, 1.1, 0.08]} radius={0.04} castShadow>
           <meshStandardMaterial color={PALETTE.woodLight} />
         </RoundedBox>
         <mesh position={[0, 0, 0.048]}>
-          <planeGeometry args={[1.1, 0.8]} />
+          <planeGeometry args={[1.22, 0.88]} />
           <meshStandardMaterial color={PALETTE.pinkPastel} />
         </mesh>
-        <mesh position={[0, 0, 0.055]}>
+        {/* Hình mặt gấu đáng yêu tối giản */}
+        <mesh position={[-0.18, 0.18, 0.056]}>
+          <circleGeometry args={[0.09, 16]} />
+          <meshStandardMaterial color={PALETTE.butterYellow} />
+        </mesh>
+        <mesh position={[0.18, 0.18, 0.056]}>
+          <circleGeometry args={[0.09, 16]} />
+          <meshStandardMaterial color={PALETTE.butterYellow} />
+        </mesh>
+        <mesh position={[0, -0.02, 0.055]}>
           <circleGeometry args={[0.24, 20]} />
           <meshStandardMaterial color={PALETTE.butterYellow} />
         </mesh>
       </group>
 
-      {/* Đồng hồ treo tường trên tường trái */}
-      <group position={[-8.84, 2.7, -1.3]} rotation={[0, Math.PI / 2, 0]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.42, 0.42, 0.08, 24]} />
+      {/* Khung tranh nhỏ màu bạc hà bên cạnh */}
+      <group position={[-3.35, 2.45, -7.84]}>
+        <RoundedBox args={[0.92, 0.92, 0.08]} radius={0.04} castShadow>
+          <meshStandardMaterial color={PALETTE.woodLight} />
+        </RoundedBox>
+        <mesh position={[0, 0, 0.048]}>
+          <planeGeometry args={[0.74, 0.74]} />
           <meshStandardMaterial color={PALETTE.mintPastel} />
         </mesh>
-        <mesh position={[0, 0, 0.045]}>
-          <circleGeometry args={[0.35, 24]} />
+        <mesh position={[0, 0, 0.056]}>
+          <circleGeometry args={[0.2, 18]} />
           <meshStandardMaterial color="#FFFFFF" />
         </mesh>
-        <mesh position={[0, 0.09, 0.055]}>
-          <boxGeometry args={[0.03, 0.2, 0.01]} />
-          <meshStandardMaterial color={PALETTE.coffeeDark} />
-        </mesh>
-        <mesh position={[0.08, 0, 0.055]}>
-          <boxGeometry args={[0.16, 0.03, 0.01]} />
-          <meshStandardMaterial color={PALETTE.pinkDeep} />
-        </mesh>
       </group>
+
+      {/* Đồng hồ treo tường chạy theo giờ ảo */}
+      <AnimatedWallClock />
+
+      {/* Dây đèn fairy & cờ pastel */}
+      <FairyLightsAndBunting />
     </group>
   );
 }

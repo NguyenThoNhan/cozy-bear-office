@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   Check,
   Copy,
   Download,
   FileText,
-  MessageCircle,
+  KeyRound,
+  MessageCircleHeart,
+  PawPrint,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { AGENT_PROFILES } from '../config/agents';
 import { useTaskStore } from '../store/useTaskStore';
+import { BearAvatar } from './BearAvatar';
 
 function slugifyFilename(title: string): string {
   const clean = title
@@ -27,8 +30,11 @@ function slugifyFilename(title: string): string {
 export function ResultDrawer() {
   const isResultOpen = useTaskStore((s) => s.isResultOpen);
   const setResultOpen = useTaskStore((s) => s.setResultOpen);
+  const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
   const status = useTaskStore((s) => s.status);
   const logs = useTaskStore((s) => s.logs);
+  const messages = useTaskStore((s) => s.messages);
+  const currentPrompt = useTaskStore((s) => s.currentPrompt);
   const resultTitle = useTaskStore((s) => s.resultTitle);
   const resultMarkdown = useTaskStore((s) => s.resultMarkdown);
   const resultSource = useTaskStore((s) => s.resultSource);
@@ -36,25 +42,35 @@ export function ResultDrawer() {
   const mode = useTaskStore((s) => s.mode);
   const clearResult = useTaskStore((s) => s.clearResult);
 
-  const [tab, setTab] = useState<'logs' | 'result'>('logs');
+  const [tab, setTab] = useState<'chat' | 'logs' | 'result'>('chat');
   const [copied, setCopied] = useState(false);
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (status === 'running') {
-      setTab('logs');
-    } else if (status === 'completed' && resultMarkdown) {
-      setTab('result');
+    if (tab === 'chat' && isResultOpen) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [status, resultMarkdown]);
+  }, [messages.length, status, tab, isResultOpen]);
 
   if (!isResultOpen) return null;
 
   const activeSource = resultSource ?? mode;
+  const selectedReport = selectedReportId
+    ? messages.find((m) => m.id === selectedReportId && m.outputMarkdown) ?? null
+    : null;
+  const shownQuestion = selectedReport?.originalQuestion ?? currentPrompt;
+  const shownTitle = selectedReport?.title ?? resultTitle;
+  const shownMarkdown = selectedReport?.outputMarkdown ?? resultMarkdown;
+
+  const exportMarkdown = shownQuestion
+    ? `> **Câu hỏi gốc của Boss:** ${shownQuestion}\n\n${shownMarkdown}`
+    : shownMarkdown;
 
   const handleCopy = async () => {
-    if (!resultMarkdown) return;
+    if (!shownMarkdown) return;
     try {
-      await navigator.clipboard.writeText(resultMarkdown);
+      await navigator.clipboard.writeText(exportMarkdown);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -63,158 +79,334 @@ export function ResultDrawer() {
   };
 
   const handleDownload = () => {
-    if (!resultMarkdown) return;
-    const blob = new Blob([resultMarkdown], {
+    if (!shownMarkdown) return;
+    const blob = new Blob([exportMarkdown], {
       type: 'text/markdown;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = slugifyFilename(resultTitle);
+    link.download = slugifyFilename(shownTitle || 'cozy-bear-chat');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
+  const handleOpenReportFromMessage = (messageId: string) => {
+    setSelectedReportId(messageId);
+    setTab('result');
+  };
+
   return (
-    <aside className="fixed top-20 right-4 bottom-4 z-50 flex w-[min(94vw,420px)] flex-col overflow-hidden rounded-3xl bg-white/92 shadow-lg backdrop-blur-md border border-[#C7F0DB]">
+    <aside className="cozy-glass cozy-card-shadow fixed top-20 right-3.5 bottom-[126px] lg:bottom-4 z-50 flex w-[min(94vw,438px)] flex-col overflow-hidden rounded-[26px] border-2 border-[#FFD6E0] animate-bubble-pop">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#EFE3D8] px-4 py-3 bg-[#FFF8F0]/80">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="text-[#EC8AA6] shrink-0" size="{14}"/>
-            <h2 className="truncate text-sm font-bold text-[#5D4037]">
-              {resultTitle || 'Nhật ký & Kết quả'}
-            </h2>
+      <div className="flex items-center justify-between border-b border-[#F3E2D4] px-4 py-3 bg-gradient-to-r from-[#FFF4F7] via-[#FFFBF5] to-[#EFFAF4]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BearAvatar agentId="boss" size={34} className="rounded-full" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="text-[#EC8AA6] shrink-0" size={13} />
+              <h2 className="truncate text-sm font-bold text-[#5A3D33]">
+                Hộp thư team gấu
+              </h2>
+            </div>
+            <p className="truncate text-[10.5px] font-semibold text-[#8E6E62]">
+              {activeSource === 'ai'
+                ? `Gemini AI thật${resultModel ? ` • ${resultModel}` : ''}`
+                : 'Demo Mode • Giữ nguyên câu hỏi của Boss'}
+            </p>
           </div>
-          <p className="text-[10px] font-semibold text-[#8D6E63]">
-            {activeSource === 'ai'
-              ? `Gemini AI thật${resultModel ? ` • ${resultModel}` : ''}`
-              : 'Chế độ Demo giả lập miễn phí'}
-          </p>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {logs.length > 0 && (
+          {messages.length > 0 && (
             <button
               type="button"
-              onClick={clearResult}
-              title="Xóa lịch sử phiên làm việc"
-              className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#B36078] transition-colors cursor-pointer"
+              onClick={() => {
+                setSelectedReportId(null);
+                clearResult();
+              }}
+              title="Xóa lịch sử trò chuyện"
+              className="cozy-btn rounded-xl p-1.5 text-[#8E6E62] hover:bg-[#FFE9EF] hover:text-[#B85C79] cursor-pointer"
             >
-              <Trash2 size="{14}"/>
+              <Trash2 size={14} />
             </button>
           )}
           <button
             type="button"
             onClick={() => setResultOpen(false)}
-            className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#5D4037] transition-colors cursor-pointer"
-            aria-label="Đóng khung kết quả"
+            className="cozy-btn rounded-xl p-1.5 text-[#8E6E62] hover:bg-[#FFE9EF] hover:text-[#5A3D33] cursor-pointer"
+            aria-label="Đóng khung trò chuyện"
           >
-            <X size="{16}"/>
+            <X size={16} />
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-[#EFE3D8] px-4 py-2 bg-white/70">
+      <div className="flex items-center gap-1.5 border-b border-[#F3E2D4] px-3 py-2 bg-white/70">
+        <button
+          type="button"
+          onClick={() => setTab('chat')}
+          className={`cozy-btn flex flex-1 items-center justify-center gap-1 rounded-2xl px-2.5 py-1.5 text-[11.5px] font-bold cursor-pointer ${
+            tab === 'chat'
+              ? 'bg-[#FFD6E0] text-[#5A3D33] shadow-2xs'
+              : 'text-[#8E6E62] hover:bg-[#FFF5EE]'
+          }`}
+        >
+          <MessageCircleHeart size={13} />
+          Chat ({messages.length})
+        </button>
         <button
           type="button"
           onClick={() => setTab('logs')}
-          className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+          className={`cozy-btn flex flex-1 items-center justify-center gap-1 rounded-2xl px-2.5 py-1.5 text-[11.5px] font-bold cursor-pointer ${
             tab === 'logs'
-              ? 'bg-[#FFD6E0] text-[#5D4037]'
-              : 'text-[#8D6E63] hover:bg-[#FFF8F0]'
+              ? 'bg-[#FFF0B8] text-[#6E5019] shadow-2xs'
+              : 'text-[#8E6E62] hover:bg-[#FFF5EE]'
           }`}
         >
-          <MessageCircle size="{13}"/>
-          Nhật ký team ({logs.length})
+          <PawPrint size={13} />
+          Nhật ký ({logs.length})
         </button>
         <button
           type="button"
           onClick={() => setTab('result')}
-          className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+          className={`cozy-btn flex flex-1 items-center justify-center gap-1 rounded-2xl px-2.5 py-1.5 text-[11.5px] font-bold cursor-pointer ${
             tab === 'result'
-              ? 'bg-[#C7F0DB] text-[#355B48]'
-              : 'text-[#8D6E63] hover:bg-[#FFF8F0]'
+              ? 'bg-[#C7F0DB] text-[#295942] shadow-2xs'
+              : 'text-[#8E6E62] hover:bg-[#FFF5EE]'
           }`}
         >
-          <FileText size="{13}"/>
-          Kết quả {resultMarkdown ? '✓' : ''}
+          <FileText size={13} />
+          Báo cáo {shownMarkdown ? '✓' : ''}
         </button>
       </div>
 
-      {/* Nội dung */}
-      <div className="cozy-scroll flex-1 overflow-y-auto p-4">
-        {tab === 'logs' ? (
-          logs.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-center px-6">
-              <span className="text-3xl mb-2">🐻</span>
-              <p className="text-sm font-bold text-[#5D4037]">
-                Chưa có phiên làm việc nào
+      {/* Mode nudge when in demo mode */}
+      {mode === 'demo' && (
+        <div className="flex items-center justify-between gap-2 bg-[#FFF6D6]/90 px-3.5 py-2 border-b border-[#F4DF9E] text-[11px] font-semibold text-[#6E5019]">
+          <span className="leading-snug">
+            Gắn Gemini API Key để trả lời AI thật cho mọi câu hỏi của Boss!
+          </span>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="cozy-btn shrink-0 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10.5px] font-bold text-[#6E5019] border border-[#F0CE75] hover:bg-[#FFEAA3] cursor-pointer"
+          >
+            <KeyRound size={11} />
+            Cài đặt AI
+          </button>
+        </div>
+      )}
+
+      {/* Body */}
+      <div className="cozy-scroll flex-1 overflow-y-auto p-3.5">
+        {tab === 'chat' ? (
+          messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center px-5">
+              <div className="flex -space-x-2 mb-3 animate-float-gentle">
+                <BearAvatar agentId="boss" size={40} className="rounded-full" />
+                <BearAvatar agentId="seo" size={40} className="rounded-full" />
+                <BearAvatar agentId="content" size={40} className="rounded-full" />
+                <BearAvatar agentId="it" size={40} className="rounded-full" />
+              </div>
+              <p className="text-sm font-bold text-[#5A3D33]">
+                Chào Boss ạ! Văn phòng sẵn sàng
               </p>
-              <p className="mt-1 text-xs text-[#8D6E63] leading-relaxed">
-                Hãy bấm 1 kịch bản mẫu bên dưới hoặc nhập việc cho Boss Bear để xem 4 bé gấu phối hợp và trả báo cáo!
+              <p className="mt-1.5 text-xs text-[#8E6E62] leading-relaxed">
+                Lịch chuẩn <strong className="text-[#5A3D33]">08:00–17:30</strong>, nghỉ trưa{' '}
+                <strong className="text-[#5A3D33]">12:00–13:30</strong>, tăng ca{' '}
+                <strong className="text-[#5A3D33]">18:00–21:30</strong> và đi ngủ{' '}
+                <strong className="text-[#5A3D33]">21:30–08:00</strong>. Boss hỏi gì team trả lời đúng câu đó!
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
+              {messages.map((msg) => {
+                if (msg.role === 'user') {
+                  const targetProfile = msg.agentId
+                    ? AGENT_PROFILES[msg.agentId]
+                    : null;
+                  return (
+                    <div
+                      key={msg.id}
+                      className="flex flex-col items-end gap-1 animate-bubble-pop"
+                    >
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px] font-bold text-[#A68478] pr-1">
+                        {msg.shiftNote && (
+                          <span className="rounded-full bg-[#FFE8D1] px-2 py-0.5 text-[#7C3E12]">
+                            {msg.shiftNote}
+                          </span>
+                        )}
+                        {targetProfile && (
+                          <span className="rounded-full bg-[#FFE9EF] px-2 py-0.5 text-[#B85C79]">
+                            Hỏi riêng {targetProfile.name}
+                          </span>
+                        )}
+                        <span>Boss • {msg.timeText}</span>
+                      </div>
+                      <div className="max-w-[88%] whitespace-pre-wrap rounded-3xl rounded-tr-lg bg-gradient-to-br from-[#FFDCE6] to-[#FFE7D4] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-[#5A3D33] shadow-xs border border-white">
+                        {msg.text}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const bearId = msg.agentId ?? 'boss';
+                const profile = AGENT_PROFILES[bearId];
+                return (
+                  <div
+                    key={msg.id}
+                    className="flex items-start gap-2 animate-bubble-pop"
+                  >
+                    <BearAvatar agentId={bearId} size={32} className="rounded-full mt-0.5" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[#8E6E62]">
+                        <span className="text-[#5A3D33]">{profile.name}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-bold ${
+                            msg.isError
+                              ? 'bg-[#FFE5EC] text-[#A63A59]'
+                              : msg.source === 'ai'
+                                ? 'bg-[#DDF7EA] text-[#295942]'
+                                : 'bg-[#FFF0B8] text-[#6E5019]'
+                          }`}
+                        >
+                          {msg.isError
+                            ? 'Lỗi kết nối'
+                            : msg.source === 'ai'
+                              ? 'Gemini AI'
+                              : msg.isPreset
+                                ? 'Kịch bản mẫu'
+                                : 'Demo Mode'}
+                        </span>
+                        <span className="tabular-nums">{msg.timeText}</span>
+                      </div>
+
+                      <div
+                        className={`rounded-3xl rounded-tl-lg px-3.5 py-2.5 text-xs leading-relaxed border shadow-2xs ${
+                          msg.isError
+                            ? 'bg-[#FFF2F6] border-[#F7B2C4] text-[#9E3556]'
+                            : 'bg-white border-[#F3E2D4] text-[#5A3D33]'
+                        }`}
+                      >
+                        <p className="whitespace-pre-line font-medium">{msg.text}</p>
+
+                        {msg.outputMarkdown && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReportFromMessage(msg.id)}
+                            className="cozy-btn mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[#EFFAF4] hover:bg-[#C7F0DB] border border-[#B9E8D1] px-3 py-1 text-[11px] font-bold text-[#295942] cursor-pointer"
+                          >
+                            <FileText size={12} />
+                            Xem báo cáo đầy đủ
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {status === 'running' && (
+                <div className="flex items-start gap-2 animate-bubble-pop">
+                  <BearAvatar agentId="boss" size={32} className="rounded-full" />
+                  <div className="rounded-3xl rounded-tl-lg bg-white border border-[#E7F5EE] px-4 py-3 shadow-2xs">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#6E5448]">
+                      <span>Team gấu đang trả lời</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#F5A3B8] animate-bounce" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#8FD4B4] animate-bounce [animation-delay:120ms]" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#F6C65B] animate-bounce [animation-delay:240ms]" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+          )
+        ) : tab === 'logs' ? (
+          logs.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center px-6">
+              <span className="text-3xl mb-2">🐾</span>
+              <p className="text-sm font-bold text-[#5A3D33]">
+                Chưa có nhật ký xử lý
+              </p>
+              <p className="mt-1 text-xs text-[#8E6E62] leading-relaxed">
+                Gửi câu hỏi để theo dõi từng bước các bé gấu phối hợp giải quyết đúng câu hỏi của Boss.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
               {logs.map((entry) => {
                 const profile = AGENT_PROFILES[entry.agentId];
                 return (
                   <div
                     key={entry.id}
-                    className="rounded-2xl bg-[#FFF8F0] p-3 border border-[#F3E5D8] animate-bubble-pop"
+                    className="flex gap-2.5 rounded-2xl bg-[#FFFBF6] p-3 border border-[#F3E2D4] animate-bubble-pop"
+                    style={{ borderLeftWidth: 4, borderLeftColor: profile.accentColor }}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="h-3 w-3 rounded-full border border-white shadow-xs"
-                          style={{ backgroundColor: profile.shirtColor }}
-                        />
-                        <span className="text-xs font-bold text-[#5D4037]">
-                          {profile.name}
-                        </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#8D6E63] border border-[#EFE3D8]">
-                          {entry.stepLabel}
+                    <BearAvatar agentId={entry.agentId} size={30} className="rounded-full" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-[#5A3D33]">
+                            {profile.name}
+                          </span>
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#8E6E62] border border-[#F3E2D4]">
+                            {entry.stepLabel}
+                          </span>
+                        </div>
+                        <span className="text-[10px] tabular-nums text-[#AD8E82] shrink-0">
+                          {entry.timeText}
                         </span>
                       </div>
-                      <span className="text-[10px] tabular-nums text-[#A99289]">
-                        {entry.timeText}
-                      </span>
+                      <p className="text-xs leading-relaxed text-[#5A3D33]">
+                        {entry.text}
+                      </p>
                     </div>
-                    <p className="text-xs leading-relaxed text-[#5D4037]">
-                      {entry.text}
-                    </p>
                   </div>
                 );
               })}
             </div>
           )
-        ) : !resultMarkdown ? (
+        ) : !shownMarkdown ? (
           <div className="flex h-full flex-col items-center justify-center text-center px-6">
             <span className="text-3xl mb-2">📄</span>
-            <p className="text-sm font-bold text-[#5D4037]">
+            <p className="text-sm font-bold text-[#5A3D33]">
               {status === 'running'
                 ? 'Team gấu đang tổng hợp báo cáo...'
                 : 'Chưa có báo cáo kết quả'}
             </p>
-            <p className="mt-1 text-xs text-[#8D6E63]">
-              Chuyển sang tab “Nhật ký team” để theo dõi tiến độ từng bé gấu.
+            <p className="mt-1 text-xs text-[#8E6E62]">
+              Gửi câu hỏi trong tab Chat để xem báo cáo đầy đủ tại đây.
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5 text-xs leading-relaxed text-[#5D4037]">
+          <div className="space-y-3 text-xs leading-relaxed text-[#5A3D33]">
+            {shownQuestion && (
+              <div className="rounded-2xl bg-[#FFF4F7] border border-[#FFD6E0] px-3 py-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#B85C79]">
+                  Câu hỏi gốc của Boss (giữ nguyên 100%)
+                </p>
+                <p className="mt-0.5 font-bold whitespace-pre-wrap text-[#5A3D33]">
+                  {shownQuestion}
+                </p>
+              </div>
+            )}
+
             <ReactMarkdown
               components={{
                 h1: ({ children }) => (
-                  <h1 className="text-base font-bold text-[#5D4037] pb-1 border-b border-[#FFD6E0]">
+                  <h1 className="text-base font-bold text-[#5A3D33] pb-1.5 border-b-2 border-[#FFD6E0]">
                     {children}
                   </h1>
                 ),
                 h2: ({ children }) => (
-                  <h2 className="text-sm font-bold text-[#5D4037] pt-2">
+                  <h2 className="text-sm font-bold text-[#5A3D33] pt-2">
                     {children}
                   </h2>
                 ),
@@ -231,12 +423,12 @@ export function ResultDrawer() {
                   <ol className="list-decimal pl-4 space-y-1">{children}</ol>
                 ),
                 blockquote: ({ children }) => (
-                  <blockquote className="rounded-xl bg-[#FFF3F6] border-l-4 border-[#F7B2C4] px-3 py-2 text-[#6D4C41]">
+                  <blockquote className="rounded-2xl bg-[#FFF5EE] border-l-4 border-[#F5A3B8] px-3 py-2 text-[#6D4C41]">
                     {children}
                   </blockquote>
                 ),
                 code: ({ children }) => (
-                  <code className="rounded-md bg-[#F5EFEA] px-1.5 py-0.5 text-[11px] font-mono text-[#7C4D3B]">
+                  <code className="rounded-md bg-[#F5ECE4] px-1.5 py-0.5 text-[11px] font-mono text-[#7C4D3B]">
                     {children}
                   </code>
                 ),
@@ -246,35 +438,33 @@ export function ResultDrawer() {
                   </pre>
                 ),
                 strong: ({ children }) => (
-                  <strong className="font-bold text-[#4E342E]">
-                    {children}
-                  </strong>
+                  <strong className="font-bold text-[#472D25]">{children}</strong>
                 ),
               }}
             >
-              {resultMarkdown}
+              {shownMarkdown}
             </ReactMarkdown>
           </div>
         )}
       </div>
 
-      {/* Thanh hành động đáy khi có kết quả */}
-      {resultMarkdown && (
-        <div className="flex items-center gap-2 border-t border-[#EFE3D8] bg-[#FFF8F0]/90 px-4 py-3">
+      {/* Footer Actions */}
+      {tab === 'result' && shownMarkdown && (
+        <div className="flex items-center gap-2 border-t border-[#F3E2D4] bg-[#FFFBF6] px-4 py-3">
           <button
             type="button"
             onClick={handleCopy}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-[#FFD6E0] px-3 py-2 text-xs font-bold text-[#5D4037] border border-[#FFD6E0] transition-colors cursor-pointer"
+            className="cozy-btn flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-white hover:bg-[#FFE9EF] px-3 py-2 text-xs font-bold text-[#5A3D33] border border-[#FFD6E0] cursor-pointer"
           >
-            {copied ? <Check size="{13}"/> : <Copy size="{13}"/>}
-            {copied ? 'Đã sao chép' : 'Sao chép'}
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            {copied ? 'Đã sao chép!' : 'Sao chép'}
           </button>
           <button
             type="button"
             onClick={handleDownload}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C7F0DB] hover:bg-[#9EDAC0] px-3 py-2 text-xs font-bold text-[#355B48] transition-colors cursor-pointer"
+            className="cozy-btn flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#C7F0DB] hover:bg-[#A3DFC2] px-3 py-2 text-xs font-bold text-[#295942] cursor-pointer"
           >
-            <Download size="{13}"/>
+            <Download size={13} />
             Tải file .md
           </button>
         </div>

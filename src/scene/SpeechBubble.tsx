@@ -7,31 +7,35 @@ interface SpeechBubbleProps {
 
 const TONE_STYLES: Record<
   BubbleTone,
-  { bg: string; border: string; tail: string; dot: string }
+  { bg: string; border: string; tail: string; dot: string; badge: string }
 > = {
   thinking: {
-    bg: 'bg-[#FFF8F0]/95',
+    bg: 'bg-[#FFF9F2]/95',
     border: 'border-[#FFD6E0]',
-    tail: 'bg-[#FFF8F0] border-[#FFD6E0]',
-    dot: 'bg-[#F7B2C4]',
+    tail: 'bg-[#FFF9F2] border-[#FFD6E0]',
+    dot: 'bg-[#F5A3B8]',
+    badge: '💭',
   },
   working: {
-    bg: 'bg-[#F2FBF6]/95',
+    bg: 'bg-[#EFFAF4]/95',
     border: 'border-[#9EDAC0]',
-    tail: 'bg-[#F2FBF6] border-[#9EDAC0]',
-    dot: 'bg-[#6BC4A6]',
+    tail: 'bg-[#EFFAF4] border-[#9EDAC0]',
+    dot: 'bg-[#5EBF99]',
+    badge: '✨',
   },
   done: {
-    bg: 'bg-[#FFF3F6]/95',
-    border: 'border-[#F7B2C4]',
-    tail: 'bg-[#FFF3F6] border-[#F7B2C4]',
-    dot: 'bg-[#EC8AA6]',
+    bg: 'bg-[#FFF2F6]/95',
+    border: 'border-[#F5A3B8]',
+    tail: 'bg-[#FFF2F6] border-[#F5A3B8]',
+    dot: 'bg-[#EC7D9C]',
+    badge: '💖',
   },
   chat: {
     bg: 'bg-white/95',
-    border: 'border-[#E2D9F3]',
-    tail: 'bg-white border-[#E2D9F3]',
-    dot: 'bg-[#C5B4E3]',
+    border: 'border-[#DCD0F5]',
+    tail: 'bg-white border-[#DCD0F5]',
+    dot: 'bg-[#B59FE3]',
+    badge: '💬',
   },
 };
 
@@ -39,10 +43,13 @@ export function SpeechBubble({ text, tone }: SpeechBubbleProps) {
   const style = TONE_STYLES[tone];
 
   return (
-    <div className="pointer-events-none relative mb-2 max-w-[190px] animate-bubble-pop">
+    <div className="pointer-events-none relative mb-2 max-w-[205px] animate-bubble-pop">
       <div
-        className={`rounded-2xl border px-3 py-1.5 text-[11px] font-semibold leading-snug text-[#5D4037] shadow-sm backdrop-blur-sm text-center ${style.bg} ${style.border}`}
+        className={`rounded-2xl border-2 px-3 py-1.5 text-[11px] font-bold leading-snug text-[#5A3D33] shadow-md backdrop-blur-md text-center ${style.bg} ${style.border}`}
       >
+        <span className="mr-1" aria-hidden="true">
+          {style.badge}
+        </span>
         <span>{text}</span>
         {tone === 'working' && (
           <span className="ml-1 inline-flex items-center gap-0.5 align-middle">
@@ -58,9 +65,8 @@ export function SpeechBubble({ text, tone }: SpeechBubbleProps) {
           </span>
         )}
       </div>
-      {/* Đuôi tam giác bo góc */}
       <span
-        className={`absolute left-1/2 -bottom-1 h-2 w-2 -translate-x-1/2 rotate-45 border-r border-b ${style.tail}`}
+        className={`absolute left-1/2 -bottom-1.5 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-r-2 border-b-2 ${style.tail}`}
       />
     </div>
   );

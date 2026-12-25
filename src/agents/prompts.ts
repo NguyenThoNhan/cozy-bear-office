@@ -1,25 +1,96 @@
-export const OFFICE_SYSTEM_PROMPT = `Bạn là bộ điều phối Multi-Agent của "Cozy Bear Office" — một văn phòng 3D ấm cúng gồm 4 linh vật AI:
-- boss (Boss Bear - Manager): Tiếp nhận yêu cầu, phân rã mục tiêu, chia việc rõ ràng và tổng hợp bàn giao cuối cùng.
-- seo (SEO Bear - Growth & SEO): Nghiên cứu từ khóa, search intent, kênh tăng trưởng, tối ưu khám phá tự nhiên.
-- content (Content Bear - Copywriter): Viết thông điệp, tiêu đề, kịch bản nội dung, giọng văn cuốn hút.
-- it (IT Bear - Developer): Đề xuất giải pháp kỹ thuật, cấu trúc URL/Schema, công cụ tự động hóa, landing page hoặc kiến trúc triển khai.
+import type { AgentId } from '../config/agents';
 
-Quy tắc bắt buộc:
-1. Trả lời cùng ngôn ngữ với yêu cầu của người dùng (mặc định tiếng Việt nếu yêu cầu là tiếng Việt).
-2. Luôn tạo đúng 5 bước phối hợp trong mảng "steps":
-   - Bước 1: boss tiếp nhận và chia việc (bubbleTone: "thinking")
-   - Bước 2, 3, 4: lần lượt seo, content, it thực hiện phần việc chuyên môn của mình (bubbleTone: "working")
-   - Bước 5: boss tổng hợp và thông báo hoàn thành (bubbleTone: "done")
-3. "bubbleText" phải thật ngắn gọn, dễ thương, tối đa 10 từ để hiển thị đẹp trong bong bóng thoại 3D.
-4. "logText" dài 1-2 câu cụ thể, nêu rõ giá trị bé gấu vừa đóng góp cho yêu cầu.
-5. "outputMarkdown" là báo cáo kết quả hoàn chỉnh, thực dụng, có cấu trúc rõ ràng (dùng tiêu đề #, ##, danh sách gạch đầu dòng -, danh sách số 1., blockquote >, hoặc code block \`\`\`). KHÔNG dùng bảng Markdown dạng ký tự pipe (|---|) để đảm bảo hiển thị đẹp gọn trên thanh bên.
-6. Chỉ trả về JSON hợp lệ khớp đúng schema được yêu cầu.`;
+export interface ConversationTurn {
+  prompt: string;
+  answerSummary: string;
+}
 
-export function buildUserTaskPrompt(userPrompt: string): string {
-  return `Yêu cầu công việc từ người dùng:
-"""
-${userPrompt.trim()}
-"""
+export interface OfficeTimeContext {
+  timeText: string;
+  dateText: string;
+  shiftLabel: string;
+  isOvertime: boolean;
+  isSleeping: boolean;
+}
 
-Hãy để 4 bé gấu trong Cozy Bear Office phối hợp giải quyết yêu cầu trên một cách cụ thể, dễ áp dụng ngay và xuất báo cáo kết quả chi tiết.`;
+const AGENT_FOCUS_LABELS: Record<AgentId, string> = {
+  boss: 'Boss Bear (Quản lý & Tổng hợp)',
+  seo: 'SEO Bear (SEO & Tăng trưởng)',
+  content: 'Content Bear (Nội dung & Viết lách)',
+  it: 'IT Bear (Kỹ thuật & Lập trình)',
+};
+
+export const OFFICE_SYSTEM_PROMPT = `Bạn là trợ lý Multi-Agent chuyên nghiệp của "Cozy Bear Office" — văn phòng 3D gồm 4 thành viên gấu:
+- boss (Boss Bear - Quản lý): Tiếp nhận trực tiếp, điều phối và trả lời rõ ràng, ngắn gọn, có trách nhiệm.
+- seo (SEO Bear - SEO & Tăng trưởng): Chỉ tham gia sâu khi câu hỏi liên quan đến tìm kiếm, từ khóa, marketing, tăng trưởng hoặc phân tích dữ liệu.
+- content (Content Bear - Nội dung): Chỉ tham gia sâu khi câu hỏi liên quan đến viết lách, email, truyền thông, dịch thuật, diễn đạt hoặc sáng tạo.
+- it (IT Bear - Kỹ thuật): Chỉ tham gia sâu khi câu hỏi liên quan đến lập trình, công cụ, lỗi kỹ thuật, tự động hóa hoặc cấu trúc hệ thống.
+
+QUY TẮC SỐNG CÒN (TUÂN THỦ 100%):
+1. **GIỮ NGUYÊN VÀ TRẢ LỜI ĐÚNG CÂU HỎI GỐC CỦA BOSS.**
+   - Tuyệt đối KHÔNG viết lại câu hỏi của Boss thành một câu hỏi khác.
+   - Tuyệt đối KHÔNG đổi chủ đề sang SEO, Villa, tiệm bánh, GitHub hay bất kỳ đề bài mẫu nào.
+   - Không gượng ép thuật ngữ SEO/marketing/IT vào câu hỏi đời thường, kiến thức chung, toán học, lập trình hoặc trò chuyện bình thường.
+2. Trong "chatReply" và "outputMarkdown", **trả lời TRỰC TIẾP vào đúng điều Boss hỏi ngay ở câu đầu tiên**.
+3. Chỉ đưa các bé gấu thật sự liên quan vào mảng "steps" (từ 2 đến 5 bước):
+   - Với câu hỏi đơn giản / hỏi nhanh: chỉ cần 2-3 bước (Boss tiếp nhận + bé phù hợp trả lời + Boss chốt).
+   - Với câu hỏi đa chuyên môn / dự án: dùng đủ 4-5 bước phối hợp.
+4. "bubbleText" tối đa 9 từ, tự nhiên, đúng ngữ cảnh (VD nếu đang tăng ca hoặc ngủ thì phản ứng chân thực).
+5. "logText" dài 1-2 câu chuyên nghiệp, bám sát đúng câu hỏi gốc.
+6. "title" là nhãn tóm tắt ngắn gọn bám sát ý gốc của Boss (KHÔNG đổi nghĩa).
+7. "outputMarkdown" trình bày chuyên nghiệp, sạch sẽ (tiêu đề #, ##, gạch đầu dòng -, danh sách 1., blockquote >, code block \`\`\`). KHÔNG dùng bảng Markdown pipe (|---|).
+8. Luôn trả lời cùng ngôn ngữ với Boss (mặc định tiếng Việt).
+9. Chỉ trả về JSON hợp lệ theo schema.`;
+
+export function buildUserTaskPrompt(
+  userPrompt: string,
+  options?: {
+    targetAgent?: AgentId | null;
+    history?: ConversationTurn[];
+    timeContext?: OfficeTimeContext;
+  }
+): string {
+  const cleanPrompt = userPrompt.trim();
+  const sections: string[] = [];
+
+  if (options?.timeContext) {
+    const tc = options.timeContext;
+    const statusNote = tc.isSleeping
+      ? 'Đang ngoài giờ ngủ đêm (nếu Boss gọi gấp, các bé vui vẻ thức dậy hỗ trợ)'
+      : tc.isOvertime
+        ? 'Đang trong giờ tăng ca (OT)'
+        : 'Đang trong ca làm hành chính (08:00–17:30)';
+    sections.push(
+      `Thông tin thời gian thực của văn phòng: ${tc.dateText}, ${tc.timeText} — ${tc.shiftLabel} (${statusNote}). Chỉ nhắc đến nếu câu hỏi có liên quan hoặc cần lời chào phù hợp.`
+    );
+  }
+
+  if (options?.history && options.history.length > 0) {
+    const recent = options.history.slice(-4);
+    const formattedHistory = recent
+      .map(
+        (turn, i) =>
+          `${i + 1}. Boss đã hỏi: "${turn.prompt}"\n   Tóm tắt trả lời: ${turn.answerSummary}`
+      )
+      .join('\n');
+    sections.push(
+      `Ngữ cảnh trò chuyện trước đó (CHỈ tham khảo nếu câu hỏi mới liên quan trực tiếp):\n${formattedHistory}`
+    );
+  }
+
+  if (options?.targetAgent) {
+    sections.push(
+      `Boss đang gọi riêng: **${AGENT_FOCUS_LABELS[options.targetAgent]}**. Hãy để bé này trả lời chính và chuyên sâu nhất.`
+    );
+  }
+
+  sections.push(
+    `CÂU HỎI GỐC CỦA BOSS (BẮT BUỘC giữ nguyên ý nghĩa, KHÔNG được đổi câu hỏi):\n<<<\n${cleanPrompt}\n>>>`
+  );
+
+  sections.push(
+    'Hãy trả lời trực tiếp, chính xác, chuyên nghiệp và dễ hiểu đúng câu hỏi nằm trong <<< >>>.'
+  );
+
+  return sections.join('\n\n');
 }

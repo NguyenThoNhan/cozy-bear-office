@@ -7,6 +7,12 @@ import {
   type AppMode,
   type OrchestratedWorkflow,
 } from '../agents/orchestrator';
+import type { ConversationTurn, OfficeTimeContext } from '../agents/prompts';
+import {
+  formatVietnameseDate,
+  formatVirtualTime,
+  getShiftInfo,
+} from '../simulation/scheduleEngine';
 import { useOfficeStore } from './useOfficeStore';
 
 export type TaskStatus = 'idle' | 'running' | 'completed' | 'error';
@@ -24,6 +30,22 @@ export interface TaskLogEntry {
   timeText: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  originalQuestion?: string; // Luôn giữ nguyên 100% câu hỏi gốc của Boss
+  timeText: string;
+  agentId?: AgentId;
+  title?: string;
+  outputMarkdown?: string;
+  source?: AppMode;
+  model?: string | null;
+  isError?: boolean;
+  isPreset?: boolean;
+  shiftNote?: string;
+}
+
 interface PersistedAISettings {
   apiKey: string;
   model: string;
@@ -33,19 +55,20 @@ interface PersistedAISettings {
 const STORAGE_KEY = 'cozy_bear_office_ai_settings_v1';
 
 function loadSavedSettings(): PersistedAISettings {
-  const envKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? '';
+  const envKey =
+    (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? '';
 
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedAISettings>;
-      const apiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : envKey;
+      const apiKey =
+        typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : envKey;
       const model =
         typeof parsed.model === 'string' && parsed.model.trim()
           ? parsed.model.trim()
           : DEFAULT_GEMINI_MODEL;
-      const mode: AppMode =
-        parsed.mode === 'ai' && apiKey ? 'ai' : 'demo';
+      const mode: AppMode = parsed.mode === 'ai' && apiKey ? 'ai' : 'demo';
       return { apiKey, model, mode };
     }
   } catch {
@@ -67,21 +90,40 @@ function persistSettings(settings: PersistedAISettings) {
   }
 }
 
+function getCurrentTimeContext(): OfficeTimeContext {
+  const office = useOfficeStore.getState();
+  const shift = getShiftInfo(office.virtualMinutes, {
+    overtimeForced: office.overtimeForced,
+    sleepForced: office.sleepForced,
+  });
+
+  return {
+    timeText: formatVirtualTime(office.virtualMinutes, true),
+    dateText: formatVietnameseDate(new Date()),
+    shiftLabel: shift.label,
+    isOvertime: shift.phase === 'overtime',
+    isSleeping: shift.phase === 'sleeping',
+  };
+}
+
 interface TaskStore {
   mode: AppMode;
   apiKey: string;
   model: string;
   isSettingsOpen: boolean;
+  isUiHidden: boolean;
 
   status: TaskStatus;
   errorMessage: string | null;
   activeScenarioId: string | null;
   currentPrompt: string;
   activeAgentId: AgentId | null;
+  focusedAgentId: AgentId | null;
   currentStepIndex: number;
   totalSteps: number;
   bubbles: Partial<Record<AgentId, SpeechBubbleState>>;
   logs: TaskLogEntry[];
+  messages: ChatMessage[];
   resultTitle: string;
   resultMarkdown: string;
   resultSource: AppMode | null;
@@ -94,7 +136,10 @@ interface TaskStore {
   saveAISettings: (apiKey: string, model: string, switchToAI?: boolean) => void;
   clearApiKey: () => void;
   setSettingsOpen: (open: boolean) => void;
+  setUiHidden: (hidden: boolean) => void;
+  toggleUiHidden: () => void;
   selectAgent: (id: AgentId | null) => void;
+  setFocusedAgent: (id: AgentId | null) => void;
   setResultOpen: (open: boolean) => void;
   runScenarioById: (scenarioId: string) => void;
   submitPrompt: (prompt: string) => Promise<void>;
@@ -115,7 +160,34 @@ function formatNowShort(): string {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, '0')}:${String(
     now.getMinutes()
+  ).padStart(2, '0')}`;
+}
+
+function formatNowFull(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(
+    now.getMinutes()
   ).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+}
+
+function buildConversationHistory(messages: ChatMessage[]): ConversationTurn[] {
+  const turns: ConversationTurn[] = [];
+  for (let i = 0; i < messages.length - 1; i++) {
+    const curr = messages[i];
+    const next = messages[i + 1];
+    if (
+      curr.role === 'user' &&
+      next.role === 'assistant' &&
+      !next.isError &&
+      !next.isPreset
+    ) {
+      turns.push({
+        prompt: curr.text,
+        answerSummary: next.text.slice(0, 260),
+      });
+    }
+  }
+  return turns.slice(-4);
 }
 
 export const useTaskStore = create<TaskStore>((set, get) => {
@@ -123,17 +195,24 @@ export const useTaskStore = create<TaskStore>((set, get) => {
 
   const playWorkflow = (
     workflow: OrchestratedWorkflow,
-    promptText: string,
-    runId: number
+    runId: number,
+    options?: {
+      leadAgentId?: AgentId;
+      isPreset?: boolean;
+      shiftNote?: string;
+      workActivity?: 'working' | 'overtime';
+    }
   ) => {
     if (runId !== activeRunId) return;
     clearAllTimers();
+
+    const exactQuestion = workflow.originalQuestion;
 
     set({
       status: 'running',
       errorMessage: null,
       activeScenarioId: workflow.scenarioId,
-      currentPrompt: promptText,
+      currentPrompt: exactQuestion,
       activeAgentId: null,
       currentStepIndex: 0,
       totalSteps: workflow.steps.length,
@@ -147,6 +226,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
     });
 
     let accumulatedMs = 0;
+    const deskActivity = options?.workActivity ?? 'working';
 
     workflow.steps.forEach((step, idx) => {
       accumulatedMs += step.delayMs;
@@ -165,10 +245,10 @@ export const useTaskStore = create<TaskStore>((set, get) => {
         officeState.setAgentBusy(step.agentId, true);
         officeState.sendAgentTo(
           step.agentId,
-          'working',
+          deskActivity,
           profile.deskSeat,
           profile.deskFacingY,
-          120
+          90
         );
 
         const newLog: TaskLogEntry = {
@@ -176,7 +256,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
           agentId: step.agentId,
           stepLabel: step.stepLabel,
           text: step.logText,
-          timeText: formatNowShort(),
+          timeText: formatNowFull(),
         };
 
         set((state) => ({
@@ -193,20 +273,37 @@ export const useTaskStore = create<TaskStore>((set, get) => {
         }));
 
         if (idx === workflow.steps.length - 1) {
-          set({
+          const assistantMsg: ChatMessage = {
+            id: `msg-a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            role: 'assistant',
+            text: workflow.chatReply,
+            originalQuestion: exactQuestion,
+            timeText: formatNowShort(),
+            agentId: options?.leadAgentId ?? 'boss',
+            title: workflow.title,
+            outputMarkdown: workflow.outputMarkdown,
+            source: workflow.source,
+            model: workflow.modelUsed ?? null,
+            isPreset: options?.isPreset,
+            shiftNote: options?.shiftNote,
+          };
+
+          set((state) => ({
             status: 'completed',
+            currentPrompt: exactQuestion,
             resultTitle: workflow.title,
             resultMarkdown: workflow.outputMarkdown,
             resultSource: workflow.source,
             resultModel: workflow.modelUsed ?? null,
-            hasUnreadResult: !get().isResultOpen,
-          });
+            hasUnreadResult: !state.isResultOpen,
+            messages: [...state.messages, assistantMsg],
+          }));
 
           const cleanupTimer = window.setTimeout(() => {
             if (runId !== activeRunId) return;
             useOfficeStore.getState().releaseAllToAuto();
             set({ activeAgentId: null, bubbles: {} });
-          }, 8000);
+          }, 7000);
           activeTimers.push(cleanupTimer);
         }
       }, accumulatedMs);
@@ -220,16 +317,19 @@ export const useTaskStore = create<TaskStore>((set, get) => {
     apiKey: initialSettings.apiKey,
     model: initialSettings.model,
     isSettingsOpen: false,
+    isUiHidden: false,
 
     status: 'idle',
     errorMessage: null,
     activeScenarioId: null,
     currentPrompt: '',
     activeAgentId: null,
+    focusedAgentId: null,
     currentStepIndex: 0,
     totalSteps: 0,
     bubbles: {},
     logs: [],
+    messages: [],
     resultTitle: '',
     resultMarkdown: '',
     resultSource: null,
@@ -279,7 +379,13 @@ export const useTaskStore = create<TaskStore>((set, get) => {
 
     setSettingsOpen: (open) => set({ isSettingsOpen: open }),
 
+    setUiHidden: (hidden) => set({ isUiHidden: hidden }),
+
+    toggleUiHidden: () => set((state) => ({ isUiHidden: !state.isUiHidden })),
+
     selectAgent: (id) => set({ selectedAgentId: id }),
+
+    setFocusedAgent: (id) => set({ focusedAgentId: id }),
 
     setResultOpen: (open) =>
       set((state) => ({
@@ -292,27 +398,57 @@ export const useTaskStore = create<TaskStore>((set, get) => {
         MOCK_SCENARIOS.find((s) => s.id === scenarioId) ?? MOCK_SCENARIOS[0];
       const { mode, apiKey } = get();
 
-      // Nếu đang bật AI Mode và đã có key -> gửi prompt mẫu đó cho Gemini AI thật xử lý
       if (mode === 'ai' && apiKey.trim()) {
         void get().submitPrompt(scenario.prompt);
         return;
       }
 
-      // Nếu ở Demo Mode -> chạy kịch bản giả lập miễn phí
       activeRunId += 1;
       const runId = activeRunId;
       useOfficeStore.getState().releaseAllToAuto();
+
+      const timeContext = getCurrentTimeContext();
+      const shiftNote = timeContext.isSleeping
+        ? 'Gọi dậy xử lý gấp'
+        : timeContext.isOvertime
+          ? 'Tăng ca OT'
+          : undefined;
+
+      const userMsg: ChatMessage = {
+        id: `msg-u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'user',
+        text: scenario.prompt,
+        originalQuestion: scenario.prompt,
+        timeText: formatNowShort(),
+        isPreset: true,
+        shiftNote,
+      };
+
+      set((state) => ({
+        messages: [...state.messages, userMsg],
+        currentPrompt: scenario.prompt,
+      }));
 
       playWorkflow(
         {
           source: 'demo',
           scenarioId: scenario.id,
+          originalQuestion: scenario.prompt,
           title: scenario.title,
+          chatReply: scenario.chatReply,
           steps: scenario.steps,
           outputMarkdown: scenario.outputMarkdown,
         },
-        scenario.prompt,
-        runId
+        runId,
+        {
+          leadAgentId: 'boss',
+          isPreset: true,
+          shiftNote,
+          workActivity:
+            timeContext.isOvertime || timeContext.isSleeping
+              ? 'overtime'
+              : 'working',
+        }
       );
     },
 
@@ -320,7 +456,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       const trimmed = prompt.trim();
       if (!trimmed) return;
 
-      const { mode, apiKey, model } = get();
+      const { mode, apiKey, model, focusedAgentId, messages } = get();
       if (mode === 'ai' && !apiKey.trim()) {
         set({
           isSettingsOpen: true,
@@ -336,41 +472,69 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       const office = useOfficeStore.getState();
       office.releaseAllToAuto();
 
-      // Gọi Boss Bear về bàn tiếp nhận trong lúc chờ Gemini AI phản hồi
+      const timeContext = getCurrentTimeContext();
+      const shiftNote = timeContext.isSleeping
+        ? 'Gọi dậy trả lời gấp'
+        : timeContext.isOvertime
+          ? 'Trả lời trong giờ OT'
+          : undefined;
+      const workActivity =
+        timeContext.isOvertime || timeContext.isSleeping ? 'overtime' : 'working';
+
+      const leadAgent: AgentId = focusedAgentId ?? 'boss';
+      const userMsg: ChatMessage = {
+        id: `msg-u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'user',
+        text: trimmed,
+        originalQuestion: trimmed,
+        timeText: formatNowShort(),
+        agentId: focusedAgentId ?? undefined,
+        shiftNote,
+      };
+
+      const history = buildConversationHistory(messages);
+
+      // Ghi nhận nguyên vẹn 100% câu hỏi gốc của Boss ngay lập tức
+      set((state) => ({
+        messages: [...state.messages, userMsg],
+        currentPrompt: trimmed,
+        errorMessage: null,
+        status: 'running',
+      }));
+
       if (mode === 'ai') {
-        const bossProfile = AGENT_PROFILES.boss;
-        office.setAgentBusy('boss', true);
+        const leadProfile = AGENT_PROFILES[leadAgent];
+        office.setAgentBusy(leadAgent, true);
         office.sendAgentTo(
-          'boss',
-          'working',
-          bossProfile.deskSeat,
-          bossProfile.deskFacingY,
-          120
+          leadAgent,
+          workActivity,
+          leadProfile.deskSeat,
+          leadProfile.deskFacingY,
+          90
         );
 
         set({
-          status: 'running',
-          errorMessage: null,
-          currentPrompt: trimmed,
-          activeAgentId: 'boss',
+          activeAgentId: leadAgent,
           currentStepIndex: 0,
-          totalSteps: 5,
+          totalSteps: 4,
           bubbles: {
-            boss: {
-              text: 'Đang kết nối Gemini AI phân việc...',
+            [leadAgent]: {
+              text: timeContext.isSleeping
+                ? 'Dậy nghe Boss hỏi gấp nè!'
+                : 'Đang đọc đúng câu hỏi của Boss...',
               tone: 'thinking',
             },
           },
           logs: [
             {
               id: `ai-init-${Date.now()}`,
-              agentId: 'boss',
+              agentId: leadAgent,
               stepLabel: 'Kết nối Gemini AI',
-              text: `Đang gửi yêu cầu tới ${model} bằng 1 API Key duy nhất...`,
-              timeText: formatNowShort(),
+              text: `Đang gửi nguyên vẹn câu hỏi tới ${model}...`,
+              timeText: formatNowFull(),
             },
           ],
-          resultTitle: 'Đang xử lý yêu cầu AI...',
+          resultTitle: trimmed,
           resultMarkdown: '',
           resultSource: 'ai',
           resultModel: model,
@@ -384,10 +548,17 @@ export const useTaskStore = create<TaskStore>((set, get) => {
           prompt: trimmed,
           apiKey,
           model,
+          targetAgent: focusedAgentId,
+          history,
+          timeContext,
         });
 
         if (runId !== activeRunId) return;
-        playWorkflow(workflow, trimmed, runId);
+        playWorkflow(workflow, runId, {
+          leadAgentId: leadAgent,
+          shiftNote,
+          workActivity,
+        });
       } catch (err) {
         if (runId !== activeRunId) return;
         useOfficeStore.getState().releaseAllToAuto();
@@ -396,7 +567,17 @@ export const useTaskStore = create<TaskStore>((set, get) => {
             ? err.message
             : 'Đã xảy ra lỗi khi kết nối Gemini AI.';
 
-        set({
+        const errorMsg: ChatMessage = {
+          id: `msg-e-${Date.now()}`,
+          role: 'assistant',
+          text: message,
+          originalQuestion: trimmed,
+          timeText: formatNowShort(),
+          agentId: 'boss',
+          isError: true,
+        };
+
+        set((state) => ({
           status: 'error',
           errorMessage: message,
           activeAgentId: null,
@@ -406,7 +587,8 @@ export const useTaskStore = create<TaskStore>((set, get) => {
               tone: 'chat',
             },
           },
-        });
+          messages: [...state.messages, errorMsg],
+        }));
       }
     },
 
@@ -438,6 +620,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
         totalSteps: 0,
         bubbles: {},
         logs: [],
+        messages: [],
         resultTitle: '',
         resultMarkdown: '',
         resultSource: null,
