@@ -29,6 +29,19 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+button,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #ECA4B8;
+  outline-offset: 2px;
+}
+
 /* Soft pastel glass surface */
 .cozy-glass {
   background: rgba(255, 253, 249, 0.88);

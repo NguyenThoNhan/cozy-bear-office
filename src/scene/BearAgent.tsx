@@ -117,6 +117,27 @@ function BearRoleAccessory({
     );
   }
 
+  if (accessory === 'clipboard') {
+    return (
+      <group position={[0.28, 0.58, 0.18]} rotation={[0.08, 0, -0.12]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.26, 0.34, 0.025]} />
+          <meshStandardMaterial color="#FFFDF8" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.19, 0]}>
+          <boxGeometry args={[0.09, 0.045, 0.035]} />
+          <meshStandardMaterial color={accentColor} roughness={0.6} />
+        </mesh>
+        {[-0.055, 0, 0.055].map((y) => (
+          <mesh key={y} position={[0, y * 0.18, 0.02]}>
+            <boxGeometry args={[0.14, 0.012, 0.008]} />
+            <meshStandardMaterial color="#C98C78" />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
+
   // IT Bear: Tai nghe chụp tai pastel
   return (
     <group position={[0, 1.0, 0]}>

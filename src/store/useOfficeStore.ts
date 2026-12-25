@@ -33,6 +33,7 @@ export const liveAgentPositions: Record<AgentId, [number, number]> = {
   seo: [...AGENT_PROFILES.seo.deskSeat],
   content: [...AGENT_PROFILES.content.deskSeat],
   it: [...AGENT_PROFILES.it.deskSeat],
+  reception: [...AGENT_PROFILES.reception.deskSeat],
 };
 
 function getInitialDestinationForShift(

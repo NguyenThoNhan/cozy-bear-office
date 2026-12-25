@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
+import { RoundedBox, Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import {
@@ -685,6 +685,35 @@ export function Environment() {
       {DESK_LAYOUTS.map((desk) => (
         <Workstation key={desk.id} config={desk} />
       ))}
+
+      {/* Phân khu chức năng thực tế: lễ tân, khu chuyên môn và khu họp/loung */}
+      <group>
+        <RoundedBox args={[0.16, 1.18, 4.2]} radius={0.04} position={[4.15, 0.59, 5.0]} receiveShadow>
+          <meshStandardMaterial color="#EAC9AF" roughness={0.82} />
+        </RoundedBox>
+        <RoundedBox args={[5.6, 1.18, 0.16]} radius={0.04} position={[1.4, 0.59, 7.15]} receiveShadow>
+          <meshStandardMaterial color="#EAC9AF" roughness={0.82} />
+        </RoundedBox>
+        <Text
+          position={[7.1, 2.05, 5.1]}
+          rotation={[0, Math.PI, 0]}
+          fontSize={0.34}
+          color="#8A5E50"
+          anchorX="center"
+          anchorY="middle"
+        >
+          TIẾP TÂN
+        </Text>
+        <Text
+          position={[0.1, 2.05, 7.62]}
+          fontSize={0.34}
+          color="#8A5E50"
+          anchorX="center"
+          anchorY="middle"
+        >
+          KHU LÀM VIỆC
+        </Text>
+      </group>
 
       {/* Khu Lounge Sofa + Bàn trà + Đèn cây */}
       <CozyLounge />

@@ -6,6 +6,8 @@ import { AgentInspector } from './components/AgentInspector';
 import { TaskInputBar } from './components/TaskInputBar';
 import { ResultDrawer } from './components/ResultDrawer';
 import { SettingsModal } from './components/SettingsModal';
+import { OfficeDirectory } from './components/OfficeDirectory';
+import { SceneControls } from './components/SceneControls';
 import { useTaskStore } from './store/useTaskStore';
 
 export function App() {
@@ -54,6 +56,8 @@ export function App() {
           <TaskInputBar />
           <ResultDrawer />
           <SettingsModal />
+          <SceneControls />
+          <OfficeDirectory />
         </>
       )}
     </main>

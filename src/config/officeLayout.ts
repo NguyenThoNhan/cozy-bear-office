@@ -1,5 +1,5 @@
 export interface DeskConfig {
-  id: 'boss' | 'seo' | 'content' | 'it';
+  id: 'boss' | 'seo' | 'content' | 'it' | 'reception';
   label: string;
   position: [number, number, number];
   rotationY: number;
@@ -46,6 +46,14 @@ export const DESK_LAYOUTS: DeskConfig[] = [
     rotationY: 0,
     chairColor: '#E2D9F3',
     accentColor: '#C5B4E3',
+  },
+  {
+    id: 'reception',
+    label: 'Lễ tân Bear',
+    position: [7.1, 0, 5.1],
+    rotationY: Math.PI,
+    chairColor: '#FFDDBA',
+    accentColor: '#F29A75',
   },
 ];
 

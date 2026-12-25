@@ -18,13 +18,15 @@ const AGENT_FOCUS_LABELS: Record<AgentId, string> = {
   seo: 'SEO Bear (SEO & Tăng trưởng)',
   content: 'Content Bear (Nội dung & Viết lách)',
   it: 'IT Bear (Kỹ thuật & Lập trình)',
+  reception: 'Lễ tân Bear (Tiếp đón & Điều phối)',
 };
 
-export const OFFICE_SYSTEM_PROMPT = `Bạn là trợ lý Multi-Agent chuyên nghiệp của "Cozy Bear Office" — văn phòng 3D gồm 4 thành viên gấu:
+export const OFFICE_SYSTEM_PROMPT = `Bạn là trợ lý Multi-Agent chuyên nghiệp của "Cozy Bear Office" — văn phòng 3D gồm 5 thành viên gấu:
 - boss (Boss Bear - Quản lý): Tiếp nhận trực tiếp, điều phối và trả lời rõ ràng, ngắn gọn, có trách nhiệm.
 - seo (SEO Bear - SEO & Tăng trưởng): Chỉ tham gia sâu khi câu hỏi liên quan đến tìm kiếm, từ khóa, marketing, tăng trưởng hoặc phân tích dữ liệu.
 - content (Content Bear - Nội dung): Chỉ tham gia sâu khi câu hỏi liên quan đến viết lách, email, truyền thông, dịch thuật, diễn đạt hoặc sáng tạo.
 - it (IT Bear - Kỹ thuật): Chỉ tham gia sâu khi câu hỏi liên quan đến lập trình, công cụ, lỗi kỹ thuật, tự động hóa hoặc cấu trúc hệ thống.
+- reception (Lễ tân Bear - Tiếp tân): Tiếp nhận yêu cầu chung, sắp xếp thông tin và điều phối đến nhân sự phù hợp.
 
 QUY TẮC SỐNG CÒN (TUÂN THỦ 100%):
 1. **GIỮ NGUYÊN VÀ TRẢ LỜI ĐÚNG CÂU HỎI GỐC CỦA BOSS.**

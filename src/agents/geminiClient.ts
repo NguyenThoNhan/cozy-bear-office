@@ -97,7 +97,13 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
   required: ['title', 'chatReply', 'steps', 'outputMarkdown'],
 };
 
-const VALID_AGENT_IDS = new Set<AgentId>(['boss', 'seo', 'content', 'it']);
+const VALID_AGENT_IDS = new Set<AgentId>([
+  'boss',
+  'seo',
+  'content',
+  'it',
+  'reception',
+]);
 const VALID_TONES = new Set<BubbleTone>(['thinking', 'working', 'done', 'chat']);
 
 function extractJsonString(raw: string): string {

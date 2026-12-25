@@ -1,4 +1,4 @@
-export type AgentId = 'boss' | 'seo' | 'content' | 'it';
+export type AgentId = 'boss' | 'seo' | 'content' | 'it' | 'reception';
 
 export type AgentActivity =
   | 'working'
@@ -8,7 +8,12 @@ export type AgentActivity =
   | 'briefing'
   | 'overtime';
 
-export type BearAccessory = 'crown' | 'glasses' | 'beret' | 'headphones';
+export type BearAccessory =
+  | 'crown'
+  | 'glasses'
+  | 'beret'
+  | 'headphones'
+  | 'clipboard';
 
 export interface AgentProfile {
   id: AgentId;
@@ -121,6 +126,28 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     bossVisitFacingY: Math.PI / 2,
     meetingSpot: [0.0, -2.5],
     meetingFacingY: Math.PI,
+  },
+  reception: {
+    id: 'reception',
+    name: 'Lễ tân Bear',
+    role: 'Tiếp tân & Điều phối',
+    furColor: '#D8B79C',
+    snoutColor: '#FFF8F0',
+    innerEarColor: '#F7BFD0',
+    blushColor: '#FFADC2',
+    shirtColor: '#FFDDBA',
+    accentColor: '#F29A75',
+    accessory: 'clipboard',
+    deskSeat: [7.1, 5.1],
+    deskFacingY: Math.PI,
+    sleepSpot: [7.15, -5.2],
+    sleepFacingY: -0.25,
+    coffeeSpot: [-5.8, 2.4],
+    coffeeFacingY: -Math.PI / 2,
+    bossVisitSpot: [5.5, 3.8],
+    bossVisitFacingY: -Math.PI / 2,
+    meetingSpot: [2.0, -4.4],
+    meetingFacingY: -Math.PI / 2,
   },
 };
 
