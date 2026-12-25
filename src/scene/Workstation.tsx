@@ -7,9 +7,9 @@ interface WorkstationProps {
 }
 
 export function Workstation({ config }: WorkstationProps) {
-  const { position, rotationY, chairColor, accentColor, isBoss } = config;
-  const deskWidth = isBoss ? 2.75 : 2.35;
-  const deskDepth = isBoss ? 1.28 : 1.18;
+  const { position, rotationY, chairColor, accentColor, isBoss, isDualScreen } = config;
+  const deskWidth = isBoss ? 2.85 : 2.45;
+  const deskDepth = isBoss ? 1.32 : 1.22;
   const halfW = deskWidth / 2 - 0.16;
   const halfD = deskDepth / 2 - 0.14;
 
@@ -77,8 +77,8 @@ export function Workstation({ config }: WorkstationProps) {
         <meshStandardMaterial color="#FFFFFF" roughness={0.4} />
       </RoundedBox>
 
-      {/* Laptop đặt phía trước (hơi thấp & thanh mảnh để lộ rõ mặt gấu hướng ra camera) */}
-      <group position={[-0.15, 0.855, 0.16]} rotation={[0, Math.PI, 0]}>
+      {/* Laptop đặt phía trước + màn hình phụ tùy chọn cho Boss / IT */}
+      <group position={[isDualScreen ? -0.35 : -0.15, 0.855, 0.16]} rotation={[0, Math.PI, 0]}>
         <RoundedBox args={[0.62, 0.028, 0.38]} radius={0.01} castShadow>
           <meshStandardMaterial color={PALETTE.laptopBody} roughness={0.35} />
         </RoundedBox>
@@ -86,22 +86,44 @@ export function Workstation({ config }: WorkstationProps) {
           <RoundedBox args={[0.62, 0.36, 0.028]} radius={0.01} castShadow>
             <meshStandardMaterial color={PALETTE.laptopBody} roughness={0.35} />
           </RoundedBox>
-          {/* Logo gấu mini phía sau nắp laptop (hướng về camera) */}
           <mesh position={[0, 0, -0.016]}>
             <circleGeometry args={[0.045, 16]} />
             <meshStandardMaterial color={accentColor} />
           </mesh>
-          {/* Màn hình phát sáng dịu */}
           <mesh position={[0, 0, 0.016]}>
             <planeGeometry args={[0.55, 0.3]} />
             <meshStandardMaterial
               color={PALETTE.screenGlow}
               emissive={PALETTE.screenGlow}
-              emissiveIntensity={0.4}
+              emissiveIntensity={0.45}
             />
           </mesh>
         </group>
       </group>
+
+      {isDualScreen && (
+        <group position={[0.42, 0.855, 0.22]} rotation={[0, Math.PI - 0.32, 0]}>
+          <mesh position={[0, 0.02, 0]} castShadow>
+            <cylinderGeometry args={[0.09, 0.11, 0.03, 14]} />
+            <meshStandardMaterial color={PALETTE.woodDark} />
+          </mesh>
+          <mesh position={[0, 0.15, -0.02]} castShadow>
+            <boxGeometry args={[0.05, 0.24, 0.04]} />
+            <meshStandardMaterial color={PALETTE.woodDark} />
+          </mesh>
+          <RoundedBox args={[0.56, 0.36, 0.03]} radius={0.015} position={[0, 0.3, 0.02]} castShadow>
+            <meshStandardMaterial color={PALETTE.laptopBody} roughness={0.3} />
+          </RoundedBox>
+          <mesh position={[0, 0.3, 0.038]}>
+            <planeGeometry args={[0.49, 0.29]} />
+            <meshStandardMaterial
+              color="#E7F3FF"
+              emissive="#CDE8FF"
+              emissiveIntensity={0.5}
+            />
+          </mesh>
+        </group>
+      )}
 
       {/* Đèn bàn pastel bên trái */}
       <group position={[-halfW + 0.2, 0.84, 0.2]}>

@@ -220,12 +220,20 @@ export function decideNextActivity(
 
   // Giờ nghỉ trưa / ngủ trưa (12:00 - 13:30)
   if (shift.phase === 'lunch_nap') {
-    if (rand < 0.78) {
+    if (rand < 0.72) {
       return {
         targetActivity: 'sleeping',
         destination: profile.sleepSpot,
         facingY: profile.sleepFacingY,
         durationSeconds: 28 + Math.floor(Math.random() * 18),
+      };
+    }
+    if (rand < 0.88) {
+      return {
+        targetActivity: 'garden',
+        destination: profile.gardenSpot,
+        facingY: profile.gardenFacingY,
+        durationSeconds: 18 + Math.floor(Math.random() * 10),
       };
     }
     return {
@@ -272,9 +280,17 @@ export function decideNextActivity(
     };
   }
 
-  // Tan làm (17:30 - 18:00): thư giãn cà phê hoặc chuẩn bị nghỉ ngơi
+  // Tan làm (17:30 - 18:00): ra vườn hóng gió, cà phê hoặc nghỉ ngơi
   if (shift.phase === 'wrap_up') {
-    if (rand < 0.5) {
+    if (rand < 0.4) {
+      return {
+        targetActivity: 'garden',
+        destination: profile.gardenSpot,
+        facingY: profile.gardenFacingY,
+        durationSeconds: 20 + Math.floor(Math.random() * 10),
+      };
+    }
+    if (rand < 0.7) {
       return {
         targetActivity: 'coffee',
         destination: profile.coffeeSpot,
@@ -282,24 +298,16 @@ export function decideNextActivity(
         durationSeconds: 18 + Math.floor(Math.random() * 10),
       };
     }
-    if (rand < 0.8) {
-      return {
-        targetActivity: 'sleeping',
-        destination: profile.sleepSpot,
-        facingY: profile.sleepFacingY,
-        durationSeconds: 22 + Math.floor(Math.random() * 12),
-      };
-    }
     return {
-      targetActivity: 'working',
-      destination: profile.deskSeat,
-      facingY: profile.deskFacingY,
-      durationSeconds: 18 + Math.floor(Math.random() * 10),
+      targetActivity: 'sleeping',
+      destination: profile.sleepSpot,
+      facingY: profile.sleepFacingY,
+      durationSeconds: 22 + Math.floor(Math.random() * 12),
     };
   }
 
   // Ca sáng & ca chiều (08:25–12:00 & 13:30–17:30)
-  if (rand < 0.2) {
+  if (rand < 0.16) {
     return {
       targetActivity: 'coffee',
       destination: profile.coffeeSpot,
@@ -307,7 +315,15 @@ export function decideNextActivity(
       durationSeconds: 14 + Math.floor(Math.random() * 10),
     };
   }
-  if (rand < 0.27) {
+  if (rand < 0.24) {
+    return {
+      targetActivity: 'garden',
+      destination: profile.gardenSpot,
+      facingY: profile.gardenFacingY,
+      durationSeconds: 14 + Math.floor(Math.random() * 8),
+    };
+  }
+  if (rand < 0.31) {
     return {
       targetActivity: 'briefing',
       destination: profile.meetingSpot,

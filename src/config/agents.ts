@@ -6,7 +6,8 @@ export type AgentActivity =
   | 'coffee'
   | 'sleeping'
   | 'briefing'
-  | 'overtime';
+  | 'overtime'
+  | 'garden';
 
 export type BearAccessory = 'crown' | 'glasses' | 'beret' | 'headphones';
 
@@ -27,6 +28,8 @@ export interface AgentProfile {
   sleepFacingY: number;
   coffeeSpot: [number, number];
   coffeeFacingY: number;
+  gardenSpot: [number, number];
+  gardenFacingY: number;
   bossVisitSpot: [number, number];
   bossVisitFacingY: number;
   meetingSpot: [number, number];
@@ -45,15 +48,17 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     shirtColor: '#FFD6E0',
     accentColor: '#F6C65B',
     accessory: 'crown',
-    deskSeat: [-5.4, -5.35],
+    deskSeat: [-8.2, -7.2],
     deskFacingY: 0,
-    sleepSpot: [4.85, -5.2],
-    sleepFacingY: 0.15,
-    coffeeSpot: [-6.6, 0.7],
+    sleepSpot: [7.5, -7.85],
+    sleepFacingY: 0.14,
+    coffeeSpot: [-10.1, 0.2],
     coffeeFacingY: -Math.PI / 2,
-    bossVisitSpot: [-5.4, -5.35],
+    gardenSpot: [9.0, 6.8],
+    gardenFacingY: 0.5,
+    bossVisitSpot: [-8.2, -7.2],
     bossVisitFacingY: 0,
-    meetingSpot: [0.0, -6.2],
+    meetingSpot: [0.0, -8.0],
     meetingFacingY: 0,
   },
   seo: {
@@ -67,15 +72,17 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     shirtColor: '#C7F0DB',
     accentColor: '#76C7A3',
     accessory: 'glasses',
-    deskSeat: [0.2, 0.65],
+    deskSeat: [0.0, 1.0],
     deskFacingY: 0,
-    sleepSpot: [6.15, -5.2],
-    sleepFacingY: -0.15,
-    coffeeSpot: [-6.6, 1.55],
+    sleepSpot: [8.9, -7.85],
+    sleepFacingY: -0.14,
+    coffeeSpot: [-10.1, 1.2],
     coffeeFacingY: -Math.PI / 2,
-    bossVisitSpot: [-1.7, 0.7],
+    gardenSpot: [10.1, 6.8],
+    gardenFacingY: -0.4,
+    bossVisitSpot: [-1.8, 1.0],
     bossVisitFacingY: Math.PI / 2,
-    meetingSpot: [1.8, -4.4],
+    meetingSpot: [1.9, -6.2],
     meetingFacingY: -Math.PI / 2,
   },
   content: {
@@ -89,15 +96,17 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     shirtColor: '#FFF0B8',
     accentColor: '#F4A6BE',
     accessory: 'beret',
-    deskSeat: [-4.4, 3.65],
+    deskSeat: [-5.2, 4.2],
     deskFacingY: 0,
-    sleepSpot: [3.8, -3.15],
+    sleepSpot: [5.8, -5.4],
     sleepFacingY: 0.25,
-    coffeeSpot: [-6.6, 2.4],
+    coffeeSpot: [-10.1, 2.2],
     coffeeFacingY: -Math.PI / 2,
-    bossVisitSpot: [-2.5, 3.7],
+    gardenSpot: [8.3, 6.0],
+    gardenFacingY: 0.85,
+    bossVisitSpot: [-3.3, 4.2],
     bossVisitFacingY: -Math.PI / 2,
-    meetingSpot: [-1.8, -4.4],
+    meetingSpot: [-1.9, -6.2],
     meetingFacingY: Math.PI / 2,
   },
   it: {
@@ -111,15 +120,17 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     shirtColor: '#E2D9F3',
     accentColor: '#A992D8',
     accessory: 'headphones',
-    deskSeat: [5.2, 1.45],
+    deskSeat: [5.6, 1.4],
     deskFacingY: 0,
-    sleepSpot: [7.15, -3.15],
+    sleepSpot: [10.6, -5.4],
     sleepFacingY: -0.25,
-    coffeeSpot: [-5.8, 1.55],
+    coffeeSpot: [-9.2, 1.5],
     coffeeFacingY: -Math.PI / 2,
-    bossVisitSpot: [3.3, 1.5],
+    gardenSpot: [9.4, 5.4],
+    gardenFacingY: -0.6,
+    bossVisitSpot: [3.8, 1.4],
     bossVisitFacingY: Math.PI / 2,
-    meetingSpot: [0.0, -2.5],
+    meetingSpot: [0.0, -4.3],
     meetingFacingY: Math.PI,
   },
 };
@@ -127,9 +138,10 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
 export const AGENT_LIST: AgentProfile[] = Object.values(AGENT_PROFILES);
 
 export const SHARED_SPOTS = {
-  coffeeQueue: [-6.6, 1.5] as [number, number],
+  coffeeQueue: [-10.1, 1.4] as [number, number],
   coffeeFacingY: -Math.PI / 2,
-  sofaNap: [5.5, -5.2] as [number, number],
+  sofaNap: [8.2, -7.85] as [number, number],
   sofaFacingY: 0,
-  whiteboardBriefing: [0.0, -6.2] as [number, number],
+  whiteboardBriefing: [0.0, -8.0] as [number, number],
+  gardenCenter: [9.4, 6.4] as [number, number],
 };

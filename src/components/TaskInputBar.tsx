@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type FormEvent } from 'react';
 import {
   AlertCircle,
   Loader2,
+  RefreshCw,
   Send,
   Sparkles,
   Square,
@@ -32,6 +33,8 @@ export function TaskInputBar() {
   const isResultOpen = useTaskStore((s) => s.isResultOpen);
   const runScenarioById = useTaskStore((s) => s.runScenarioById);
   const submitPrompt = useTaskStore((s) => s.submitPrompt);
+  const retryLastPrompt = useTaskStore((s) => s.retryLastPrompt);
+  const lastFailedPrompt = useTaskStore((s) => s.lastFailedPrompt);
   const stopTask = useTaskStore((s) => s.stopTask);
   const setResultOpen = useTaskStore((s) => s.setResultOpen);
   const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
@@ -87,6 +90,16 @@ export function TaskInputBar() {
             <span className="truncate sm:whitespace-normal">{errorMessage}</span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {lastFailedPrompt && (
+              <button
+                type="button"
+                onClick={() => void retryLastPrompt()}
+                className="cozy-btn inline-flex items-center gap-1 rounded-xl bg-[#FFD6E0] px-2.5 py-1 text-[11px] font-bold text-[#5A3D33] hover:bg-[#F7B7C8] cursor-pointer"
+              >
+                <RefreshCw size={11} />
+                Thử lại
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}

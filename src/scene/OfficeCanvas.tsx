@@ -1,9 +1,11 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, ContactShadows } from '@react-three/drei';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { AGENT_LIST } from '../config/agents';
+import { CAMERA_ZONES } from '../config/officeLayout';
 import { getShiftInfo } from '../simulation/scheduleEngine';
 import { useOfficeStore } from '../store/useOfficeStore';
 import { useTaskStore } from '../store/useTaskStore';
@@ -11,10 +13,10 @@ import { Environment } from './Environment';
 import { BearAgent } from './BearAgent';
 
 const CAMERA_CONFIG = {
-  position: [18, 16, 18] as [number, number, number],
-  zoom: 38,
-  near: -60,
-  far: 120,
+  position: [26, 22, 26] as [number, number, number],
+  zoom: 28,
+  near: -80,
+  far: 160,
 };
 
 const GL_CONFIG = { antialias: true };
@@ -33,6 +35,68 @@ const DAY_BG = new THREE.Color('#FFF6EC');
 const SUNSET_BG = new THREE.Color('#FBE9DC');
 const EVENING_BG = new THREE.Color('#E8E1F2');
 const NIGHT_BG = new THREE.Color('#C9C5E2');
+
+function CameraRig() {
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const activeCameraZone = useOfficeStore((s) => s.activeCameraZone);
+  const cameraRequestToken = useOfficeStore((s) => s.cameraRequestToken);
+  const transitionRef = useRef<{
+    active: boolean;
+    target: THREE.Vector3;
+    zoom: number;
+  }>({
+    active: false,
+    target: new THREE.Vector3(0, 0.5, 0),
+    zoom: 28,
+  });
+
+  useEffect(() => {
+    if (cameraRequestToken === 0) return;
+    const zone =
+      CAMERA_ZONES.find((z) => z.id === activeCameraZone) ?? CAMERA_ZONES[0];
+    transitionRef.current = {
+      active: true,
+      target: new THREE.Vector3(...zone.target),
+      zoom: zone.zoom,
+    };
+  }, [activeCameraZone, cameraRequestToken]);
+
+  useFrame(({ camera }) => {
+    const tr = transitionRef.current;
+    const controls = controlsRef.current;
+    if (!tr.active || !controls) return;
+
+    controls.target.lerp(tr.target, 0.09);
+    const ortho = camera as THREE.OrthographicCamera;
+    ortho.zoom = THREE.MathUtils.lerp(ortho.zoom, tr.zoom, 0.09);
+    ortho.updateProjectionMatrix();
+    controls.update();
+
+    if (
+      controls.target.distanceTo(tr.target) < 0.05 &&
+      Math.abs(ortho.zoom - tr.zoom) < 0.08
+    ) {
+      tr.active = false;
+    }
+  });
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.08}
+      minZoom={18}
+      maxZoom={88}
+      minPolarAngle={Math.PI / 6}
+      maxPolarAngle={Math.PI / 2.35}
+      onStart={() => {
+        // Nhường quyền ngay lập tức khi người dùng tự kéo/zoom chuột
+        transitionRef.current.active = false;
+      }}
+    />
+  );
+}
 
 function CozyAtmosphere({
   wrapperRef,
@@ -65,21 +129,21 @@ function CozyAtmosphere({
     if (shift.phase === 'sleeping') {
       targetSunRef.current.copy(NIGHT_SUN);
       targetBgRef.current.copy(NIGHT_BG);
-      sunIntensity = 0.55;
-      ambientIntensity = 0.54;
-      nightLampIntensity = 2.6;
+      sunIntensity = 0.56;
+      ambientIntensity = 0.55;
+      nightLampIntensity = 3.1;
     } else if (shift.phase === 'overtime') {
       targetSunRef.current.copy(OVERTIME_SUN);
       targetBgRef.current.copy(EVENING_BG);
-      sunIntensity = 0.78;
-      ambientIntensity = 0.64;
-      nightLampIntensity = 2.2;
+      sunIntensity = 0.8;
+      ambientIntensity = 0.65;
+      nightLampIntensity = 2.6;
     } else if (hour >= 17.25 && hour < 18.5) {
       targetSunRef.current.copy(SUNSET_SUN);
       targetBgRef.current.copy(SUNSET_BG);
       sunIntensity = 1.02;
       ambientIntensity = 0.74;
-      nightLampIntensity = 1.0;
+      nightLampIntensity = 1.2;
     } else if (hour >= 14.5 && hour < 17.25) {
       targetSunRef.current.copy(AFTERNOON_SUN);
       targetBgRef.current.copy(DAY_BG);
@@ -132,25 +196,25 @@ function CozyAtmosphere({
       <hemisphereLight args={['#FFF9F2', '#E8D2BE', 0.62]} />
       <directionalLight
         ref={sunRef}
-        position={[14, 22, 16]}
+        position={[18, 28, 20]}
         intensity={1.18}
         color="#FFF3DF"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-left={-14}
-        shadow-camera-right={14}
-        shadow-camera-top={14}
-        shadow-camera-bottom={-14}
+        shadow-camera-left={-18}
+        shadow-camera-right={18}
+        shadow-camera-top={18}
+        shadow-camera-bottom={-18}
         shadow-bias={-0.0005}
       />
       <pointLight
         ref={nightLampRef}
-        position={[0, 4.2, -1]}
+        position={[0, 5.2, -1]}
         color="#FFE0A3"
         intensity={0}
-        distance={22}
-        decay={1.4}
+        distance={28}
+        decay={1.25}
       />
     </>
   );
@@ -181,23 +245,15 @@ export function OfficeCanvas() {
         ))}
 
         <ContactShadows
-          position={[0, -0.36, 0]}
+          position={[0, -0.66, 0]}
           opacity={0.22}
-          scale={28}
-          blur={2.4}
-          far={8}
+          scale={38}
+          blur={2.6}
+          far={10}
           color="#8D6E63"
         />
 
-        <OrbitControls
-          makeDefault
-          enableDamping
-          dampingFactor={0.08}
-          minZoom={22}
-          maxZoom={88}
-          minPolarAngle={Math.PI / 6}
-          maxPolarAngle={Math.PI / 2.4}
-        />
+        <CameraRig />
       </Canvas>
     </div>
   );

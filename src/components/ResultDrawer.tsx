@@ -8,6 +8,7 @@ import {
   KeyRound,
   MessageCircleHeart,
   PawPrint,
+  RefreshCw,
   Sparkles,
   Trash2,
   X,
@@ -15,6 +16,49 @@ import {
 import { AGENT_PROFILES } from '../config/agents';
 import { useTaskStore } from '../store/useTaskStore';
 import { BearAvatar } from './BearAvatar';
+
+const MARKDOWN_COMPONENTS = {
+  h1: ({ children }: { children?: React.ReactNode }) => (
+    <h1 className="text-[13px] font-bold text-[#5A3D33] pb-1 border-b border-[#FFD6E0]">
+      {children}
+    </h1>
+  ),
+  h2: ({ children }: { children?: React.ReactNode }) => (
+    <h2 className="text-[12.5px] font-bold text-[#5A3D33] pt-1.5">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }: { children?: React.ReactNode }) => (
+    <h3 className="text-xs font-bold text-[#6D4C41] pt-1">{children}</h3>
+  ),
+  p: ({ children }: { children?: React.ReactNode }) => (
+    <p className="leading-relaxed">{children}</p>
+  ),
+  ul: ({ children }: { children?: React.ReactNode }) => (
+    <ul className="list-disc pl-4 space-y-1">{children}</ul>
+  ),
+  ol: ({ children }: { children?: React.ReactNode }) => (
+    <ol className="list-decimal pl-4 space-y-1">{children}</ol>
+  ),
+  blockquote: ({ children }: { children?: React.ReactNode }) => (
+    <blockquote className="rounded-xl bg-[#FFF5EE] border-l-4 border-[#F5A3B8] px-3 py-1.5 text-[#6D4C41]">
+      {children}
+    </blockquote>
+  ),
+  code: ({ children }: { children?: React.ReactNode }) => (
+    <code className="rounded-md bg-[#F5ECE4] px-1.5 py-0.5 text-[11px] font-mono text-[#7C4D3B]">
+      {children}
+    </code>
+  ),
+  pre: ({ children }: { children?: React.ReactNode }) => (
+    <pre className="cozy-scroll overflow-x-auto rounded-2xl bg-[#4E3B35] p-3 text-[11px] text-[#FFF8F0] [&>code]:bg-transparent [&>code]:text-[#FFF8F0] [&>code]:p-0">
+      {children}
+    </pre>
+  ),
+  strong: ({ children }: { children?: React.ReactNode }) => (
+    <strong className="font-bold text-[#472D25]">{children}</strong>
+  ),
+};
 
 function slugifyFilename(title: string): string {
   const clean = title
@@ -41,9 +85,11 @@ export function ResultDrawer() {
   const resultModel = useTaskStore((s) => s.resultModel);
   const mode = useTaskStore((s) => s.mode);
   const clearResult = useTaskStore((s) => s.clearResult);
+  const retryLastPrompt = useTaskStore((s) => s.retryLastPrompt);
 
   const [tab, setTab] = useState<'chat' | 'logs' | 'result'>('chat');
   const [copied, setCopied] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -91,6 +137,16 @@ export function ResultDrawer() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(id);
+      window.setTimeout(() => setCopiedMsgId(null), 1600);
+    } catch {
+      // Fallback
+    }
   };
 
   const handleOpenReportFromMessage = (messageId: string) => {
@@ -286,24 +342,61 @@ export function ResultDrawer() {
                       </div>
 
                       <div
-                        className={`rounded-3xl rounded-tl-lg px-3.5 py-2.5 text-xs leading-relaxed border shadow-2xs ${
+                        className={`rounded-3xl rounded-tl-lg px-3.5 py-2.5 text-xs leading-relaxed border shadow-2xs space-y-2 ${
                           msg.isError
                             ? 'bg-[#FFF2F6] border-[#F7B2C4] text-[#9E3556]'
                             : 'bg-white border-[#F3E2D4] text-[#5A3D33]'
                         }`}
                       >
-                        <p className="whitespace-pre-line font-medium">{msg.text}</p>
+                        <div className="space-y-1.5 break-words">
+                          <ReactMarkdown components={MARKDOWN_COMPONENTS}>
+                            {msg.text}
+                          </ReactMarkdown>
+                        </div>
 
-                        {msg.outputMarkdown && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenReportFromMessage(msg.id)}
-                            className="cozy-btn mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[#EFFAF4] hover:bg-[#C7F0DB] border border-[#B9E8D1] px-3 py-1 text-[11px] font-bold text-[#295942] cursor-pointer"
-                          >
-                            <FileText size={12} />
-                            Xem báo cáo đầy đủ
-                          </button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {msg.outputMarkdown && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenReportFromMessage(msg.id)}
+                              className="cozy-btn inline-flex items-center gap-1 rounded-full bg-[#EFFAF4] hover:bg-[#C7F0DB] border border-[#B9E8D1] px-2.5 py-1 text-[10.5px] font-bold text-[#295942] cursor-pointer"
+                            >
+                              <FileText size={11} />
+                              Xem báo cáo đầy đủ
+                            </button>
+                          )}
+
+                          {!msg.isError && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyMessage(
+                                  msg.id,
+                                  msg.outputMarkdown || msg.text
+                                )
+                              }
+                              className="cozy-btn inline-flex items-center gap-1 rounded-full bg-[#FFF8F1] hover:bg-[#FFE9EF] border border-[#EFE0D2] px-2.5 py-1 text-[10.5px] font-bold text-[#8E6E62] hover:text-[#5A3D33] cursor-pointer"
+                            >
+                              {copiedMsgId === msg.id ? (
+                                <Check size={11} className="text-[#2B7A57]" />
+                              ) : (
+                                <Copy size={11} />
+                              )}
+                              {copiedMsgId === msg.id ? 'Đã chép' : 'Sao chép'}
+                            </button>
+                          )}
+
+                          {msg.isError && (
+                            <button
+                              type="button"
+                              onClick={() => void retryLastPrompt()}
+                              className="cozy-btn inline-flex items-center gap-1 rounded-full bg-white hover:bg-[#FFE9EF] border border-[#F5B7C9] px-2.5 py-1 text-[10.5px] font-bold text-[#9E3556] cursor-pointer"
+                            >
+                              <RefreshCw size={11} />
+                              Thử lại
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -398,50 +491,7 @@ export function ResultDrawer() {
               </div>
             )}
 
-            <ReactMarkdown
-              components={{
-                h1: ({ children }) => (
-                  <h1 className="text-base font-bold text-[#5A3D33] pb-1.5 border-b-2 border-[#FFD6E0]">
-                    {children}
-                  </h1>
-                ),
-                h2: ({ children }) => (
-                  <h2 className="text-sm font-bold text-[#5A3D33] pt-2">
-                    {children}
-                  </h2>
-                ),
-                h3: ({ children }) => (
-                  <h3 className="text-xs font-bold text-[#6D4C41] pt-1">
-                    {children}
-                  </h3>
-                ),
-                p: ({ children }) => <p className="leading-relaxed">{children}</p>,
-                ul: ({ children }) => (
-                  <ul className="list-disc pl-4 space-y-1">{children}</ul>
-                ),
-                ol: ({ children }) => (
-                  <ol className="list-decimal pl-4 space-y-1">{children}</ol>
-                ),
-                blockquote: ({ children }) => (
-                  <blockquote className="rounded-2xl bg-[#FFF5EE] border-l-4 border-[#F5A3B8] px-3 py-2 text-[#6D4C41]">
-                    {children}
-                  </blockquote>
-                ),
-                code: ({ children }) => (
-                  <code className="rounded-md bg-[#F5ECE4] px-1.5 py-0.5 text-[11px] font-mono text-[#7C4D3B]">
-                    {children}
-                  </code>
-                ),
-                pre: ({ children }) => (
-                  <pre className="cozy-scroll overflow-x-auto rounded-2xl bg-[#4E3B35] p-3 text-[11px] text-[#FFF8F0] [&>code]:bg-transparent [&>code]:text-[#FFF8F0] [&>code]:p-0">
-                    {children}
-                  </pre>
-                ),
-                strong: ({ children }) => (
-                  <strong className="font-bold text-[#472D25]">{children}</strong>
-                ),
-              }}
-            >
+            <ReactMarkdown components={MARKDOWN_COMPONENTS}>
               {shownMarkdown}
             </ReactMarkdown>
           </div>

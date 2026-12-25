@@ -1,6 +1,7 @@
 import {
   Coffee,
   Flame,
+  Flower2,
   Laptop,
   MessageCircleHeart,
   Moon,
@@ -19,6 +20,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   coffee: 'Đang pha cà phê ☕',
   sleeping: 'Đang ngủ 💤',
   briefing: 'Đang họp nhanh 📢',
+  garden: 'Đang dạo vườn 🌸',
 };
 
 export function AgentInspector() {
@@ -85,6 +87,17 @@ export function AgentInspector() {
       profile.sleepSpot,
       profile.sleepFacingY,
       180
+    );
+  };
+
+  const handleGoGarden = () => {
+    setAgentBusy(selectedAgentId, true);
+    sendAgentTo(
+      selectedAgentId,
+      'garden',
+      profile.gardenSpot,
+      profile.gardenFacingY,
+      90
     );
   };
 
@@ -197,6 +210,14 @@ export function AgentInspector() {
         >
           <Moon size={13} />
           Đi ngủ
+        </button>
+        <button
+          type="button"
+          onClick={handleGoGarden}
+          className="cozy-btn col-span-2 flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF0F6] hover:bg-[#FFDDE9] px-2.5 py-1.5 text-[11px] font-bold text-[#8A3A56] border border-[#F5BDD0] cursor-pointer"
+        >
+          <Flower2 size={13} />
+          Ra góc vườn hoa anh đào
         </button>
       </div>
       <button

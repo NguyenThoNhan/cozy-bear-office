@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Eye } from 'lucide-react';
 import { OfficeCanvas } from './scene/OfficeCanvas';
 import { TopBar } from './components/TopBar';
+import { CameraZoneBar } from './components/CameraZoneBar';
 import { AgentInspector } from './components/AgentInspector';
 import { TaskInputBar } from './components/TaskInputBar';
 import { ResultDrawer } from './components/ResultDrawer';
@@ -50,6 +51,7 @@ export function App() {
       ) : (
         <>
           <TopBar />
+          <CameraZoneBar />
           <AgentInspector />
           <TaskInputBar />
           <ResultDrawer />

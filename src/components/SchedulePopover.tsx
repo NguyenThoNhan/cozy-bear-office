@@ -2,9 +2,14 @@ import { useState } from 'react';
 import {
   Clock,
   Flame,
+  Flower2,
   Moon,
+  Pause,
+  Play,
   RotateCcw,
   SlidersHorizontal,
+  Timer,
+  Users,
   X,
 } from 'lucide-react';
 import { AGENT_LIST } from '../config/agents';
@@ -23,8 +28,16 @@ const ACTIVITY_SHORT: Record<string, string> = {
   walking: 'Đang di chuyển',
   coffee: 'Pha cà phê',
   sleeping: 'Đang ngủ',
-  briefing: 'Họp nhanh',
+  briefing: 'Họp nhóm',
+  garden: 'Dạo vườn',
 };
+
+function formatCountdown(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 interface SchedulePopoverProps {
   onClose: () => void;
@@ -37,11 +50,18 @@ export function SchedulePopover({ onClose }: SchedulePopoverProps) {
   const overtimeForced = useOfficeStore((s) => s.overtimeForced);
   const sleepForced = useOfficeStore((s) => s.sleepForced);
   const agents = useOfficeStore((s) => s.agents);
+  const focusRunning = useOfficeStore((s) => s.focusRunning);
+  const focusRemainingSec = useOfficeStore((s) => s.focusRemainingSec);
   const setClockMode = useOfficeStore((s) => s.setClockMode);
   const setSimulatedMinutes = useOfficeStore((s) => s.setSimulatedMinutes);
   const toggleOvertimeForced = useOfficeStore((s) => s.toggleOvertimeForced);
   const toggleSleepForced = useOfficeStore((s) => s.toggleSleepForced);
   const resumeScheduleNow = useOfficeStore((s) => s.resumeScheduleNow);
+  const callTeamMeeting = useOfficeStore((s) => s.callTeamMeeting);
+  const sendTeamToGarden = useOfficeStore((s) => s.sendTeamToGarden);
+  const startFocus = useOfficeStore((s) => s.startFocus);
+  const pauseFocus = useOfficeStore((s) => s.pauseFocus);
+  const resetFocus = useOfficeStore((s) => s.resetFocus);
 
   const shift = getShiftInfo(virtualMinutes, {
     overtimeForced,
@@ -50,19 +70,19 @@ export function SchedulePopover({ onClose }: SchedulePopoverProps) {
 
   return (
     <div
-      className="cozy-glass cozy-card-shadow pointer-events-auto fixed top-[68px] left-1/2 -translate-x-1/2 z-[55] w-[min(94vw,430px)] rounded-[24px] border border-[#E8D8CA] overflow-hidden animate-bubble-pop"
+      className="cozy-glass cozy-card-shadow pointer-events-auto fixed top-[68px] left-1/2 -translate-x-1/2 z-[55] w-[min(94vw,450px)] max-h-[82vh] flex flex-col rounded-[24px] border border-[#E8D8CA] overflow-hidden animate-bubble-pop"
       role="dialog"
-      aria-label="Lịch làm việc thời gian thực"
+      aria-label="Lịch làm việc & Pomodoro"
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#EFE3D8] bg-[#FFFBF6] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-[#EFE3D8] bg-[#FFFBF6] px-4 py-3 shrink-0">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EBF7F0] text-[#2B6147]">
             <Clock size={15} />
           </div>
           <div>
             <h2 className="text-xs font-bold text-[#5A3D33]">
-              Lịch hoạt động văn phòng (08:00–17:30)
+              Lịch văn phòng (08:00–17:30) &amp; Focus
             </h2>
             <p className="text-[10.5px] font-semibold text-[#8E6E62]">
               {todayLabel} •{' '}
@@ -80,7 +100,7 @@ export function SchedulePopover({ onClose }: SchedulePopoverProps) {
         </button>
       </div>
 
-      <div className="space-y-3.5 p-4 text-xs text-[#5A3D33]">
+      <div className="cozy-scroll flex-1 overflow-y-auto space-y-3.5 p-4 text-xs text-[#5A3D33]">
         {/* Current Shift Summary */}
         <div className="rounded-2xl bg-[#FFF8F1] border border-[#F0E1D3] p-3">
           <div className="flex items-center justify-between gap-2">
@@ -99,7 +119,6 @@ export function SchedulePopover({ onClose }: SchedulePopoverProps) {
             </span>
           </div>
 
-          {/* 08:00 - 17:30 progress */}
           <div className="mt-2.5">
             <div className="flex justify-between text-[10px] font-bold text-[#9A7C70] mb-1">
               <span>08:00 Vào ca</span>
@@ -112,6 +131,66 @@ export function SchedulePopover({ onClose }: SchedulePopoverProps) {
                 style={{ width: `${shift.progressPercent}%` }}
               />
             </div>
+          </div>
+        </div>
+
+        {/* Pomodoro Focus Widget */}
+        <div className="rounded-2xl bg-[#EFFAF4] border border-[#BFE6D1] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Timer size={16} className="text-[#2B6147]" />
+              <div>
+                <p className="text-[11px] font-bold text-[#295942]">
+                  Tập trung Pomodoro cùng team
+                </p>
+                <p className="text-[10px] font-medium text-[#4D7D66]">
+                  Cả 4 bé về bàn làm việc tập trung không xao nhãng
+                </p>
+              </div>
+            </div>
+            <span className="text-base font-extrabold tabular-nums text-[#295942]">
+              {formatCountdown(focusRemainingSec)}
+            </span>
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {focusRunning ? (
+              <button
+                type="button"
+                onClick={pauseFocus}
+                className="cozy-btn flex items-center gap-1 rounded-xl bg-white border border-[#9EDAC0] px-2.5 py-1 text-[11px] font-bold text-[#295942] cursor-pointer"
+              >
+                <Pause size={12} /> Tạm dừng
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => startFocus()}
+                className="cozy-btn flex items-center gap-1 rounded-xl bg-[#C7F0DB] hover:bg-[#A6DFC3] px-2.5 py-1 text-[11px] font-bold text-[#295942] cursor-pointer"
+              >
+                <Play size={12} /> Bắt đầu
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => resetFocus(25)}
+              className="cozy-btn rounded-xl bg-white hover:bg-[#E3F6EC] border border-[#C6E8D6] px-2 py-1 text-[10.5px] font-bold text-[#295942] cursor-pointer"
+            >
+              25p
+            </button>
+            <button
+              type="button"
+              onClick={() => resetFocus(45)}
+              className="cozy-btn rounded-xl bg-white hover:bg-[#E3F6EC] border border-[#C6E8D6] px-2 py-1 text-[10.5px] font-bold text-[#295942] cursor-pointer"
+            >
+              45p
+            </button>
+            <button
+              type="button"
+              onClick={() => resetFocus(5)}
+              className="cozy-btn rounded-xl bg-white hover:bg-[#E3F6EC] border border-[#C6E8D6] px-2 py-1 text-[10.5px] font-bold text-[#295942] cursor-pointer"
+            >
+              Nghỉ 5p
+            </button>
           </div>
         </div>
 
@@ -173,39 +252,65 @@ export function SchedulePopover({ onClose }: SchedulePopoverProps) {
         </div>
 
         {/* Boss Team Commands */}
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            onClick={toggleOvertimeForced}
-            className={`cozy-btn flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold border cursor-pointer ${
-              overtimeForced
-                ? 'bg-[#FFE4CC] border-[#F0B47F] text-[#7C3E12]'
-                : 'bg-[#FFFBF6] border-[#EDE0D4] text-[#5A3D33] hover:bg-[#FFF0E2]'
-            }`}
-          >
-            <Flame size={13} />
-            {overtimeForced ? 'Tắt OT' : 'Tăng ca OT'}
-          </button>
-          <button
-            type="button"
-            onClick={toggleSleepForced}
-            className={`cozy-btn flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold border cursor-pointer ${
-              sleepForced
-                ? 'bg-[#E5DCF7] border-[#C1B1E6] text-[#4E3B78]'
-                : 'bg-[#FFFBF6] border-[#EDE0D4] text-[#5A3D33] hover:bg-[#F2ECFC]'
-            }`}
-          >
-            <Moon size={13} />
-            {sleepForced ? 'Dậy làm' : 'Đi ngủ'}
-          </button>
-          <button
-            type="button"
-            onClick={resumeScheduleNow}
-            className="cozy-btn flex items-center justify-center gap-1 rounded-xl bg-[#EFFAF4] hover:bg-[#D5F3E3] border border-[#B8E5CE] px-2 py-2 text-[11px] font-bold text-[#295942] cursor-pointer"
-          >
-            <RotateCcw size={12} />
-            Theo lịch
-          </button>
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={toggleOvertimeForced}
+              className={`cozy-btn flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold border cursor-pointer ${
+                overtimeForced
+                  ? 'bg-[#FFE4CC] border-[#F0B47F] text-[#7C3E12]'
+                  : 'bg-[#FFFBF6] border-[#EDE0D4] text-[#5A3D33] hover:bg-[#FFF0E2]'
+              }`}
+            >
+              <Flame size={13} />
+              {overtimeForced ? 'Tắt OT' : 'Tăng ca OT'}
+            </button>
+            <button
+              type="button"
+              onClick={toggleSleepForced}
+              className={`cozy-btn flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold border cursor-pointer ${
+                sleepForced
+                  ? 'bg-[#E5DCF7] border-[#C1B1E6] text-[#4E3B78]'
+                  : 'bg-[#FFFBF6] border-[#EDE0D4] text-[#5A3D33] hover:bg-[#F2ECFC]'
+              }`}
+            >
+              <Moon size={13} />
+              {sleepForced ? 'Dậy làm' : 'Đi ngủ'}
+            </button>
+            <button
+              type="button"
+              onClick={resumeScheduleNow}
+              className="cozy-btn flex items-center justify-center gap-1 rounded-xl bg-[#EFFAF4] hover:bg-[#D5F3E3] border border-[#B8E5CE] px-2 py-2 text-[11px] font-bold text-[#295942] cursor-pointer"
+            >
+              <RotateCcw size={12} />
+              Theo lịch
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                callTeamMeeting();
+                onClose();
+              }}
+              className="cozy-btn flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF6D6] hover:bg-[#FFEAA3] border border-[#F0D581] px-2.5 py-2 text-[11px] font-bold text-[#6E5019] cursor-pointer"
+            >
+              <Users size={13} />
+              Họp cả team
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sendTeamToGarden();
+                onClose();
+              }}
+              className="cozy-btn flex items-center justify-center gap-1.5 rounded-xl bg-[#FFF0F6] hover:bg-[#FFDDE9] border border-[#F5BDD0] px-2.5 py-2 text-[11px] font-bold text-[#8A3A56] cursor-pointer"
+            >
+              <Flower2 size={13} />
+              Ra góc vườn
+            </button>
+          </div>
         </div>
 
         {/* Team Roster */}

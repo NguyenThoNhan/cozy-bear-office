@@ -5,6 +5,7 @@ import {
   type AgentActivity,
   type AgentId,
 } from '../config/agents';
+import type { CameraZoneId } from '../config/officeLayout';
 import { findPath } from '../simulation/pathfinding';
 import {
   decideNextActivity,
@@ -12,6 +13,7 @@ import {
   getShiftInfo,
   type ShiftPhase,
 } from '../simulation/scheduleEngine';
+import { playFocusDoneChime } from '../utils/sound';
 
 export type SimulationSpeed = 1 | 30 | 120;
 export type ClockMode = 'realtime' | 'simulation';
@@ -89,13 +91,11 @@ function buildShiftTransitionAgents(
   currentAgents: Record<AgentId, AgentRuntimeState>,
   minutes: number,
   elapsedSec: number,
-  options: { overtimeForced: boolean; sleepForced: boolean },
-  forceAllNonBusy = true
+  options: { overtimeForced: boolean; sleepForced: boolean }
 ): Record<AgentId, AgentRuntimeState> {
   const updated = { ...currentAgents };
   (Object.keys(updated) as AgentId[]).forEach((id, idx) => {
     const agent = updated[id];
-    if (agent.isBusy && !forceAllNonBusy) return;
     if (agent.isBusy) return;
 
     const decision = decideNextActivity(id, minutes, options);
@@ -130,6 +130,22 @@ interface OfficeStore {
   lastShiftPhase: ShiftPhase;
   agents: Record<AgentId, AgentRuntimeState>;
 
+  // Camera Zone preset
+  activeCameraZone: CameraZoneId;
+  cameraRequestToken: number;
+
+  // Pomodoro Focus Mode
+  focusRunning: boolean;
+  focusRemainingSec: number;
+  focusDurationSec: number;
+  focusSoundEnabled: boolean;
+
+  setCameraZone: (zone: CameraZoneId) => void;
+  startFocus: (durationMinutes?: number) => void;
+  pauseFocus: () => void;
+  resetFocus: (durationMinutes?: number) => void;
+  setFocusSoundEnabled: (enabled: boolean) => void;
+
   setClockMode: (mode: ClockMode) => void;
   setSimulatedMinutes: (minutes: number) => void;
   togglePause: () => void;
@@ -147,6 +163,8 @@ interface OfficeStore {
     facingY: number,
     holdSeconds?: number
   ) => void;
+  callTeamMeeting: () => void;
+  sendTeamToGarden: () => void;
   setAgentBusy: (id: AgentId, isBusy: boolean) => void;
   releaseAgentToAuto: (id: AgentId) => void;
   releaseAllToAuto: () => void;
@@ -166,6 +184,75 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
   sleepForced: false,
   lastShiftPhase: INITIAL_SHIFT.phase,
   agents: createInitialAgents(INITIAL_MINUTES),
+
+  activeCameraZone: 'overview',
+  cameraRequestToken: 0,
+
+  focusRunning: false,
+  focusRemainingSec: 25 * 60,
+  focusDurationSec: 25 * 60,
+  focusSoundEnabled: true,
+
+  setCameraZone: (zone) =>
+    set((s) => ({
+      activeCameraZone: zone,
+      cameraRequestToken: s.cameraRequestToken + 1,
+    })),
+
+  startFocus: (durationMinutes) => {
+    const state = get();
+    const targetSec = durationMinutes
+      ? Math.max(60, Math.round(durationMinutes * 60))
+      : state.focusRemainingSec > 0
+        ? state.focusRemainingSec
+        : state.focusDurationSec;
+    const durationSec = durationMinutes ? targetSec : state.focusDurationSec;
+
+    // Gọi cả team về bàn làm việc tập trung cùng Boss
+    const updated = { ...state.agents };
+    (Object.keys(updated) as AgentId[]).forEach((id) => {
+      if (updated[id].isBusy) return;
+      const profile = AGENT_PROFILES[id];
+      const startPos = liveAgentPositions[id];
+      const dist = Math.hypot(
+        profile.deskSeat[0] - startPos[0],
+        profile.deskSeat[1] - startPos[1]
+      );
+      const path = dist < 0.25 ? [] : findPath(startPos, profile.deskSeat);
+      updated[id] = {
+        ...updated[id],
+        activity: path.length > 0 ? 'walking' : 'working',
+        targetActivity: 'working',
+        targetFacingY: profile.deskFacingY,
+        path,
+        nextDecisionAtSec: state.elapsedSeconds + targetSec,
+      };
+    });
+
+    set({
+      focusRunning: true,
+      focusDurationSec: durationSec,
+      focusRemainingSec: targetSec,
+      sleepForced: false,
+      agents: updated,
+    });
+  },
+
+  pauseFocus: () => set({ focusRunning: false }),
+
+  resetFocus: (durationMinutes) => {
+    const state = get();
+    const nextDur = durationMinutes
+      ? Math.max(60, Math.round(durationMinutes * 60))
+      : state.focusDurationSec;
+    set({
+      focusRunning: false,
+      focusDurationSec: nextDur,
+      focusRemainingSec: nextDur,
+    });
+  },
+
+  setFocusSoundEnabled: (enabled) => set({ focusSoundEnabled: enabled }),
 
   setClockMode: (mode) => {
     const state = get();
@@ -253,6 +340,7 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
     set({
       sleepForced: nextSleep,
       overtimeForced: nextOT,
+      focusRunning: nextSleep ? false : state.focusRunning,
       lastShiftPhase: nextShift.phase,
       agents: buildShiftTransitionAgents(
         state.agents,
@@ -284,9 +372,80 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
     });
   },
 
+  callTeamMeeting: () => {
+    const state = get();
+    const updated = { ...state.agents };
+    (Object.keys(updated) as AgentId[]).forEach((id) => {
+      if (updated[id].isBusy) return;
+      const profile = AGENT_PROFILES[id];
+      const startPos = liveAgentPositions[id];
+      const dist = Math.hypot(
+        profile.meetingSpot[0] - startPos[0],
+        profile.meetingSpot[1] - startPos[1]
+      );
+      const path = dist < 0.25 ? [] : findPath(startPos, profile.meetingSpot);
+      updated[id] = {
+        ...updated[id],
+        activity: path.length > 0 ? 'walking' : 'briefing',
+        targetActivity: 'briefing',
+        targetFacingY: profile.meetingFacingY,
+        path,
+        nextDecisionAtSec: state.elapsedSeconds + 45,
+      };
+    });
+    set((s) => ({
+      agents: updated,
+      sleepForced: false,
+      activeCameraZone: 'meeting',
+      cameraRequestToken: s.cameraRequestToken + 1,
+    }));
+  },
+
+  sendTeamToGarden: () => {
+    const state = get();
+    const updated = { ...state.agents };
+    (Object.keys(updated) as AgentId[]).forEach((id) => {
+      if (updated[id].isBusy) return;
+      const profile = AGENT_PROFILES[id];
+      const startPos = liveAgentPositions[id];
+      const dist = Math.hypot(
+        profile.gardenSpot[0] - startPos[0],
+        profile.gardenSpot[1] - startPos[1]
+      );
+      const path = dist < 0.25 ? [] : findPath(startPos, profile.gardenSpot);
+      updated[id] = {
+        ...updated[id],
+        activity: path.length > 0 ? 'walking' : 'garden',
+        targetActivity: 'garden',
+        targetFacingY: profile.gardenFacingY,
+        path,
+        nextDecisionAtSec: state.elapsedSeconds + 45,
+      };
+    });
+    set((s) => ({
+      agents: updated,
+      sleepForced: false,
+      activeCameraZone: 'garden',
+      cameraRequestToken: s.cameraRequestToken + 1,
+    }));
+  },
+
   advanceClock: (deltaSeconds: number) => {
     const state = get();
     const nextElapsed = state.elapsedSeconds + deltaSeconds;
+
+    // Cập nhật đồng hồ Pomodoro Focus
+    let nextFocusRunning = state.focusRunning;
+    let nextFocusRemaining = state.focusRemainingSec;
+    if (state.focusRunning) {
+      nextFocusRemaining = Math.max(0, state.focusRemainingSec - deltaSeconds);
+      if (nextFocusRemaining <= 0) {
+        nextFocusRunning = false;
+        if (state.focusSoundEnabled) {
+          playFocusDoneChime();
+        }
+      }
+    }
 
     let nextMinutes = state.virtualMinutes;
     if (state.clockMode === 'realtime') {
@@ -304,7 +463,7 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
     let updatedAgents = state.agents;
     let hasAgentChange = false;
 
-    if (shiftChanged && state.autoLifeEnabled) {
+    if (shiftChanged && state.autoLifeEnabled && !nextFocusRunning) {
       updatedAgents = buildShiftTransitionAgents(
         state.agents,
         nextMinutes,
@@ -315,7 +474,7 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
         }
       );
       hasAgentChange = true;
-    } else if (state.autoLifeEnabled && !state.isPaused) {
+    } else if (state.autoLifeEnabled && !state.isPaused && !nextFocusRunning) {
       const nextCopy = { ...state.agents };
       for (const id of Object.keys(nextCopy) as AgentId[]) {
         const agent = nextCopy[id];
@@ -351,10 +510,20 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
       }
     }
 
+    const focusChanged =
+      nextFocusRunning !== state.focusRunning ||
+      Math.floor(nextFocusRemaining) !== Math.floor(state.focusRemainingSec);
+
     set({
       elapsedSeconds: nextElapsed,
       virtualMinutes: nextMinutes,
       lastShiftPhase: nextShift.phase,
+      ...(focusChanged
+        ? {
+            focusRunning: nextFocusRunning,
+            focusRemainingSec: nextFocusRemaining,
+          }
+        : {}),
       ...(hasAgentChange ? { agents: updatedAgents } : {}),
     });
   },

@@ -2,8 +2,10 @@ import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import type { AgentId } from '../config/agents';
 import type { BubbleTone } from './mockScenarios';
 import {
+  ANSWER_STYLE_OPTIONS,
   buildUserTaskPrompt,
   OFFICE_SYSTEM_PROMPT,
+  type AnswerStyle,
   type ConversationTurn,
   type OfficeTimeContext,
 } from './prompts';
@@ -17,13 +19,13 @@ export interface ModelOption {
 export const RECOMMENDED_MODELS: ModelOption[] = [
   {
     id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite (Khuyên dùng)',
-    note: 'Nhanh, mượt, tối ưu Free Tier & JSON chuẩn',
+    label: 'Gemini 3.5 Flash-Lite (Nhanh & Free Tier)',
+    note: 'Tốc độ cao, ổn định, JSON rất chuẩn',
   },
   {
     id: 'gemini-3.8-flash',
-    label: 'Gemini 3.8 Flash',
-    note: 'Thông minh hơn cho câu hỏi khó & lập trình',
+    label: 'Gemini 3.8 Flash (Thông minh nhất)',
+    note: 'Phân tích sâu, code & suy luận tốt vượt trội',
   },
 ];
 
@@ -43,6 +45,7 @@ export interface AIWorkflowPayload {
   chatReply: string;
   steps: AIWorkflowStep[];
   outputMarkdown: string;
+  modelUsed: string;
 }
 
 const WORKFLOW_RESPONSE_SCHEMA: Schema = {
@@ -55,12 +58,12 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
     chatReply: {
       type: Type.STRING,
       description:
-        'Câu trả lời TRỰC TIẾP, chính xác và đầy đủ trọng tâm cho câu hỏi gốc của Boss (2-6 câu)',
+        'Câu trả lời TRỰC TIẾP, đầy đủ, có cấu trúc Markdown rõ ràng (không viết "xem tab báo cáo")',
     },
     steps: {
       type: Type.ARRAY,
       description:
-        'Từ 2 đến 5 bước làm việc của đúng những bé gấu liên quan tới câu hỏi (không gượng ép SEO/IT nếu không cần)',
+        'Từ 2 đến 5 bước làm việc của đúng những bé gấu liên quan tới câu hỏi gốc',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -91,7 +94,7 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
     outputMarkdown: {
       type: Type.STRING,
       description:
-        'Câu trả lời chi tiết hoàn chỉnh định dạng Markdown sạch, trả lời thẳng câu hỏi gốc, không dùng bảng pipe',
+        'Bản trình bày hoàn chỉnh, chi tiết, chuyên nghiệp định dạng Markdown sạch (không dùng bảng pipe)',
     },
   },
   required: ['title', 'chatReply', 'steps', 'outputMarkdown'],
@@ -122,22 +125,60 @@ function extractJsonString(raw: string): string {
   return withoutFence;
 }
 
-function deriveSummaryFromMarkdown(markdown: string): string {
-  const cleaned = markdown
-    .replace(/```[\s\S]*?```/g, '')
-    .replace(/^#+\s*/gm, '')
-    .replace(/^>\s*/gm, '')
-    .replace(/[*_`]/g, '')
-    .trim();
-
-  const firstChunk = cleaned.split(/\n{2,}/)[0]?.trim() ?? '';
-  if (firstChunk.length > 280) {
-    return `${firstChunk.slice(0, 277).trim()}...`;
-  }
-  return firstChunk || 'Team gấu đã hoàn tất câu trả lời cho câu hỏi của Boss.';
+function getBackupModel(primary: string): string | null {
+  const match = RECOMMENDED_MODELS.find((m) => m.id !== primary);
+  return match ? match.id : null;
 }
 
-function normalizePayload(raw: unknown, exactPrompt: string): AIWorkflowPayload {
+function shouldRetryWithBackup(error: unknown): boolean {
+  const lower = (
+    error instanceof Error ? error.message : String(error ?? '')
+  ).toLowerCase();
+  return (
+    lower.includes('404') ||
+    lower.includes('not found') ||
+    lower.includes('503') ||
+    lower.includes('overloaded') ||
+    lower.includes('unavailable')
+  );
+}
+
+function buildFallbackFromPlainText(
+  rawText: string,
+  exactPrompt: string,
+  modelUsed: string
+): AIWorkflowPayload {
+  const clean = rawText.trim();
+  return {
+    originalQuestion: exactPrompt.trim(),
+    title: exactPrompt.trim(),
+    chatReply: clean,
+    steps: [
+      {
+        agentId: 'boss',
+        stepLabel: 'Tiếp nhận câu hỏi',
+        bubbleText: 'Đã nhận đúng câu hỏi của Boss!',
+        bubbleTone: 'thinking',
+        logText: `Ghi nhận nguyên vẹn: "${exactPrompt.trim()}".`,
+      },
+      {
+        agentId: 'boss',
+        stepLabel: 'Hoàn tất trả lời',
+        bubbleText: 'Đã trả lời xong rồi ạ! ✨',
+        bubbleTone: 'done',
+        logText: `Đã hiển thị trực tiếp câu trả lời đầy đủ từ ${modelUsed}.`,
+      },
+    ],
+    outputMarkdown: clean,
+    modelUsed,
+  };
+}
+
+function normalizePayload(
+  raw: unknown,
+  exactPrompt: string,
+  modelUsed: string
+): AIWorkflowPayload {
   if (!raw || typeof raw !== 'object') {
     throw new Error('Phản hồi từ AI không đúng định dạng JSON.');
   }
@@ -153,12 +194,14 @@ function normalizePayload(raw: unknown, exactPrompt: string): AIWorkflowPayload 
   const outputMarkdown =
     typeof obj.outputMarkdown === 'string' && obj.outputMarkdown.trim()
       ? obj.outputMarkdown.trim()
-      : `**Câu trả lời cho:** ${cleanPrompt}\n\nPhản hồi chi tiết từ AI đang trống, Boss thử gửi lại nhé.`;
+      : '';
 
   const chatReply =
     typeof obj.chatReply === 'string' && obj.chatReply.trim()
       ? obj.chatReply.trim()
-      : deriveSummaryFromMarkdown(outputMarkdown);
+      : outputMarkdown || `Đã nhận câu hỏi: "${cleanPrompt}" nhưng nội dung AI trả về đang trống.`;
+
+  const finalMarkdown = outputMarkdown || chatReply;
 
   const rawSteps = Array.isArray(obj.steps) ? obj.steps : [];
   const normalizedSteps: AIWorkflowStep[] = rawSteps
@@ -206,7 +249,8 @@ function normalizePayload(raw: unknown, exactPrompt: string): AIWorkflowPayload 
     title,
     chatReply,
     steps: normalizedSteps,
-    outputMarkdown,
+    outputMarkdown: finalMarkdown,
+    modelUsed,
   };
 }
 
@@ -229,6 +273,9 @@ export function formatGeminiError(error: unknown): string {
   }
   if (lower.includes('404') || lower.includes('not found')) {
     return 'Model đã chọn không khả dụng với API Key hiện tại. Hãy thử đổi sang gemini-3.5-flash-lite hoặc gemini-3.8-flash trong Cài đặt AI.';
+  }
+  if (lower.includes('503') || lower.includes('overloaded')) {
+    return 'Máy chủ Gemini đang quá tải tạm thời. Hãy bấm Thử lại sau vài giây hoặc chuyển model trong Cài đặt AI.';
   }
   if (lower.includes('failed to fetch') || lower.includes('network')) {
     return 'Không thể kết nối tới máy chủ Google AI. Vui lòng kiểm tra kết nối mạng của bạn.';
@@ -253,9 +300,7 @@ export async function testGeminiConnection(
     const response = await ai.models.generateContent({
       model: cleanModel,
       contents: 'Reply with exactly one word: OK',
-      config: {
-        temperature: 0,
-      },
+      config: { temperature: 0 },
     });
 
     const text = response.text?.trim();
@@ -268,6 +313,51 @@ export async function testGeminiConnection(
   }
 }
 
+async function callSingleModel(params: {
+  apiKey: string;
+  model: string;
+  prompt: string;
+  targetAgent?: AgentId | null;
+  history?: ConversationTurn[];
+  timeContext?: OfficeTimeContext;
+  answerStyle: AnswerStyle;
+}): Promise<AIWorkflowPayload> {
+  const styleMeta =
+    ANSWER_STYLE_OPTIONS.find((o) => o.id === params.answerStyle) ??
+    ANSWER_STYLE_OPTIONS[0];
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
+
+  const response = await ai.models.generateContent({
+    model: params.model,
+    contents: buildUserTaskPrompt(params.prompt, {
+      targetAgent: params.targetAgent,
+      history: params.history,
+      timeContext: params.timeContext,
+      answerStyle: params.answerStyle,
+    }),
+    config: {
+      systemInstruction: OFFICE_SYSTEM_PROMPT,
+      responseMimeType: 'application/json',
+      responseSchema: WORKFLOW_RESPONSE_SCHEMA,
+      temperature: styleMeta.temperature,
+      maxOutputTokens: 8192,
+    },
+  });
+
+  const rawText = response.text;
+  if (!rawText) {
+    throw new Error('Gemini AI không trả về nội dung. Vui lòng thử lại.');
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(extractJsonString(rawText));
+    return normalizePayload(parsed, params.prompt, params.model);
+  } catch {
+    // Fallback an toàn: không bao giờ đánh mất câu trả lời của Boss chỉ vì lỗi format JSON
+    return buildFallbackFromPlainText(rawText, params.prompt, params.model);
+  }
+}
+
 export async function generateOfficeWorkflow(params: {
   apiKey: string;
   model: string;
@@ -275,39 +365,37 @@ export async function generateOfficeWorkflow(params: {
   targetAgent?: AgentId | null;
   history?: ConversationTurn[];
   timeContext?: OfficeTimeContext;
+  answerStyle?: AnswerStyle;
 }): Promise<AIWorkflowPayload> {
   const cleanKey = params.apiKey.trim();
   const cleanModel = params.model.trim() || DEFAULT_GEMINI_MODEL;
+  const answerStyle = params.answerStyle ?? 'balanced';
 
   if (!cleanKey) {
     throw new Error('Chưa có Gemini API Key. Hãy mở Cài đặt AI để dán key miễn phí.');
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey: cleanKey });
-    const response = await ai.models.generateContent({
+    return await callSingleModel({
+      ...params,
+      apiKey: cleanKey,
       model: cleanModel,
-      contents: buildUserTaskPrompt(params.prompt, {
-        targetAgent: params.targetAgent,
-        history: params.history,
-        timeContext: params.timeContext,
-      }),
-      config: {
-        systemInstruction: OFFICE_SYSTEM_PROMPT,
-        responseMimeType: 'application/json',
-        responseSchema: WORKFLOW_RESPONSE_SCHEMA,
-        temperature: 0.45,
-      },
+      answerStyle,
     });
-
-    const rawText = response.text;
-    if (!rawText) {
-      throw new Error('Gemini AI không trả về nội dung. Vui lòng thử lại.');
-    }
-
-    const parsed: unknown = JSON.parse(extractJsonString(rawText));
-    return normalizePayload(parsed, params.prompt);
   } catch (err) {
+    const backup = getBackupModel(cleanModel);
+    if (backup && shouldRetryWithBackup(err)) {
+      try {
+        return await callSingleModel({
+          ...params,
+          apiKey: cleanKey,
+          model: backup,
+          answerStyle,
+        });
+      } catch (backupErr) {
+        throw new Error(formatGeminiError(backupErr));
+      }
+    }
     throw new Error(formatGeminiError(err));
   }
 }

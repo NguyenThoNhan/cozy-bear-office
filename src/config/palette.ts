@@ -4,18 +4,22 @@ export const PALETTE = {
   wallLeft: '#FFEFE3',
   wallRight: '#FFF4EA',
   baseboard: '#E5CCB6',
-  floorWood: '#E9D3BC',
+  dioramaSkirt: '#D8B99B',
+  floorWood: '#EAD5BF',
   floorPlank: '#DFC5AA',
 
   // Nội thất Pastel
   pinkPastel: '#FFD6E0',
-  pinkDeep: '#F5ACC0',
+  pinkDeep: '#F5A6BC',
   mintPastel: '#C7F0DB',
-  mintDeep: '#95D5B6',
-  lavenderPastel: '#E2D9F3',
-  lavenderDeep: '#C5B4E3',
+  mintDeep: '#8CD1B0',
+  lavenderPastel: '#E5DCF7',
+  lavenderDeep: '#BFAEE3',
   butterYellow: '#FFF0B8',
   peachPastel: '#FFE0C2',
+  sagePastel: '#DCF0DF',
+  blossomPink: '#FFC7D8',
+  blossomDeep: '#F59BB6',
 
   // Gỗ & chi tiết ấm
   woodLight: '#DFBE9F',
@@ -36,4 +40,7 @@ export const PALETTE = {
   rugCream: '#FFF5E8',
   rugMint: '#E4F7ED',
   rugPink: '#FFEBF0',
+  rugPeach: '#FFF0E2',
+  rugSage: '#E6F4E7',
+  rugButter: '#FFF7D6',
 } as const;

@@ -2,7 +2,11 @@ import type { AgentId } from '../config/agents';
 import type { ScenarioStep } from './mockScenarios';
 import { buildDynamicDemoWorkflow } from './mockScenarios';
 import { generateOfficeWorkflow } from './geminiClient';
-import type { ConversationTurn, OfficeTimeContext } from './prompts';
+import type {
+  AnswerStyle,
+  ConversationTurn,
+  OfficeTimeContext,
+} from './prompts';
 
 export type AppMode = 'demo' | 'ai';
 
@@ -25,6 +29,7 @@ export async function runOfficeOrchestration(params: {
   targetAgent?: AgentId | null;
   history?: ConversationTurn[];
   timeContext?: OfficeTimeContext;
+  answerStyle?: AnswerStyle;
 }): Promise<OrchestratedWorkflow> {
   const trimmedPrompt = params.prompt.trim();
 
@@ -45,7 +50,7 @@ export async function runOfficeOrchestration(params: {
     };
   }
 
-  // Chế độ AI thật — truyền đúng câu hỏi gốc & ngữ cảnh thời gian thực của văn phòng
+  // Chế độ AI thật — tối ưu chất lượng trả lời + tự fallback model dự phòng khi quá tải
   const aiResult = await generateOfficeWorkflow({
     apiKey: params.apiKey,
     model: params.model,
@@ -53,16 +58,17 @@ export async function runOfficeOrchestration(params: {
     targetAgent: params.targetAgent,
     history: params.history,
     timeContext: params.timeContext,
+    answerStyle: params.answerStyle,
   });
 
   const steps: ScenarioStep[] = aiResult.steps.map((step, index) => ({
     ...step,
-    delayMs: index === 0 ? 220 : 1500,
+    delayMs: index === 0 ? 180 : 1200,
   }));
 
   return {
     source: 'ai',
-    modelUsed: params.model,
+    modelUsed: aiResult.modelUsed,
     scenarioId: `ai-${Date.now()}`,
     originalQuestion: trimmedPrompt,
     title: aiResult.title,

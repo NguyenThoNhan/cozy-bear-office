@@ -7,12 +7,17 @@ import {
   type AppMode,
   type OrchestratedWorkflow,
 } from '../agents/orchestrator';
-import type { ConversationTurn, OfficeTimeContext } from '../agents/prompts';
+import type {
+  AnswerStyle,
+  ConversationTurn,
+  OfficeTimeContext,
+} from '../agents/prompts';
 import {
   formatVietnameseDate,
   formatVirtualTime,
   getShiftInfo,
 } from '../simulation/scheduleEngine';
+import { playSoftReplyChime } from '../utils/sound';
 import { useOfficeStore } from './useOfficeStore';
 
 export type TaskStatus = 'idle' | 'running' | 'completed' | 'error';
@@ -50,9 +55,20 @@ interface PersistedAISettings {
   apiKey: string;
   model: string;
   mode: AppMode;
+  answerStyle: AnswerStyle;
+  soundEnabled: boolean;
 }
 
 const STORAGE_KEY = 'cozy_bear_office_ai_settings_v1';
+const HISTORY_STORAGE_KEY = 'cozy_bear_office_chat_history_v1';
+const MAX_SAVED_MESSAGES = 40;
+
+const VALID_ANSWER_STYLES = new Set<AnswerStyle>([
+  'balanced',
+  'concise',
+  'detailed',
+  'friendly',
+]);
 
 function loadSavedSettings(): PersistedAISettings {
   const envKey =
@@ -69,7 +85,13 @@ function loadSavedSettings(): PersistedAISettings {
           ? parsed.model.trim()
           : DEFAULT_GEMINI_MODEL;
       const mode: AppMode = parsed.mode === 'ai' && apiKey ? 'ai' : 'demo';
-      return { apiKey, model, mode };
+      const answerStyle: AnswerStyle =
+        parsed.answerStyle && VALID_ANSWER_STYLES.has(parsed.answerStyle)
+          ? parsed.answerStyle
+          : 'balanced';
+      const soundEnabled =
+        typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true;
+      return { apiKey, model, mode, answerStyle, soundEnabled };
     }
   } catch {
     // Bỏ qua nếu trình duyệt chặn localStorage
@@ -79,6 +101,8 @@ function loadSavedSettings(): PersistedAISettings {
     apiKey: envKey,
     model: DEFAULT_GEMINI_MODEL,
     mode: envKey ? 'ai' : 'demo',
+    answerStyle: 'balanced',
+    soundEnabled: true,
   };
 }
 
@@ -87,6 +111,29 @@ function persistSettings(settings: PersistedAISettings) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch {
     // Bỏ qua nếu không ghi được localStorage
+  }
+}
+
+function loadSavedMessages(): ChatMessage[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(-MAX_SAVED_MESSAGES) as ChatMessage[];
+  } catch {
+    return [];
+  }
+}
+
+function persistMessages(messages: ChatMessage[]) {
+  try {
+    window.localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify(messages.slice(-MAX_SAVED_MESSAGES))
+    );
+  } catch {
+    // Bỏ qua nếu vượt quota localStorage
   }
 }
 
@@ -110,6 +157,8 @@ interface TaskStore {
   mode: AppMode;
   apiKey: string;
   model: string;
+  answerStyle: AnswerStyle;
+  soundEnabled: boolean;
   isSettingsOpen: boolean;
   isUiHidden: boolean;
 
@@ -117,6 +166,7 @@ interface TaskStore {
   errorMessage: string | null;
   activeScenarioId: string | null;
   currentPrompt: string;
+  lastFailedPrompt: string | null;
   activeAgentId: AgentId | null;
   focusedAgentId: AgentId | null;
   currentStepIndex: number;
@@ -133,7 +183,15 @@ interface TaskStore {
   selectedAgentId: AgentId | null;
 
   setMode: (mode: AppMode) => void;
-  saveAISettings: (apiKey: string, model: string, switchToAI?: boolean) => void;
+  setAnswerStyle: (style: AnswerStyle) => void;
+  toggleSound: () => void;
+  saveAISettings: (
+    apiKey: string,
+    model: string,
+    switchToAI?: boolean,
+    answerStyle?: AnswerStyle,
+    soundEnabled?: boolean
+  ) => void;
   clearApiKey: () => void;
   setSettingsOpen: (open: boolean) => void;
   setUiHidden: (hidden: boolean) => void;
@@ -143,6 +201,7 @@ interface TaskStore {
   setResultOpen: (open: boolean) => void;
   runScenarioById: (scenarioId: string) => void;
   submitPrompt: (prompt: string) => Promise<void>;
+  retryLastPrompt: () => Promise<void>;
   stopTask: () => void;
   clearResult: () => void;
   clearError: () => void;
@@ -182,16 +241,23 @@ function buildConversationHistory(messages: ChatMessage[]): ConversationTurn[] {
       !next.isPreset
     ) {
       turns.push({
-        prompt: curr.text,
-        answerSummary: next.text.slice(0, 260),
+        prompt: curr.originalQuestion ?? curr.text,
+        answerSummary: next.text.slice(0, 420),
       });
     }
   }
-  return turns.slice(-4);
+  return turns.slice(-6);
 }
 
 export const useTaskStore = create<TaskStore>((set, get) => {
   const initialSettings = loadSavedSettings();
+  const initialMessages = loadSavedMessages();
+  const lastAssistantWithReport = [...initialMessages]
+    .reverse()
+    .find((m) => m.role === 'assistant' && m.outputMarkdown);
+
+  // Đồng bộ thiết lập âm thanh ban đầu sang OfficeStore
+  useOfficeStore.getState().setFocusSoundEnabled(initialSettings.soundEnabled);
 
   const playWorkflow = (
     workflow: OrchestratedWorkflow,
@@ -211,6 +277,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
     set({
       status: 'running',
       errorMessage: null,
+      lastFailedPrompt: null,
       activeScenarioId: workflow.scenarioId,
       currentPrompt: exactQuestion,
       activeAgentId: null,
@@ -288,16 +355,26 @@ export const useTaskStore = create<TaskStore>((set, get) => {
             shiftNote: options?.shiftNote,
           };
 
-          set((state) => ({
-            status: 'completed',
-            currentPrompt: exactQuestion,
-            resultTitle: workflow.title,
-            resultMarkdown: workflow.outputMarkdown,
-            resultSource: workflow.source,
-            resultModel: workflow.modelUsed ?? null,
-            hasUnreadResult: !state.isResultOpen,
-            messages: [...state.messages, assistantMsg],
-          }));
+          set((state) => {
+            const nextMessages = [...state.messages, assistantMsg].slice(
+              -MAX_SAVED_MESSAGES
+            );
+            persistMessages(nextMessages);
+            return {
+              status: 'completed',
+              currentPrompt: exactQuestion,
+              resultTitle: workflow.title,
+              resultMarkdown: workflow.outputMarkdown,
+              resultSource: workflow.source,
+              resultModel: workflow.modelUsed ?? null,
+              hasUnreadResult: !state.isResultOpen,
+              messages: nextMessages,
+            };
+          });
+
+          if (get().soundEnabled) {
+            playSoftReplyChime();
+          }
 
           const cleanupTimer = window.setTimeout(() => {
             if (runId !== activeRunId) return;
@@ -316,60 +393,96 @@ export const useTaskStore = create<TaskStore>((set, get) => {
     mode: initialSettings.mode,
     apiKey: initialSettings.apiKey,
     model: initialSettings.model,
+    answerStyle: initialSettings.answerStyle,
+    soundEnabled: initialSettings.soundEnabled,
     isSettingsOpen: false,
     isUiHidden: false,
 
     status: 'idle',
     errorMessage: null,
     activeScenarioId: null,
-    currentPrompt: '',
+    currentPrompt: lastAssistantWithReport?.originalQuestion ?? '',
+    lastFailedPrompt: null,
     activeAgentId: null,
     focusedAgentId: null,
     currentStepIndex: 0,
     totalSteps: 0,
     bubbles: {},
     logs: [],
-    messages: [],
-    resultTitle: '',
-    resultMarkdown: '',
-    resultSource: null,
-    resultModel: null,
+    messages: initialMessages,
+    resultTitle: lastAssistantWithReport?.title ?? '',
+    resultMarkdown: lastAssistantWithReport?.outputMarkdown ?? '',
+    resultSource: lastAssistantWithReport?.source ?? null,
+    resultModel: lastAssistantWithReport?.model ?? null,
     isResultOpen: false,
     hasUnreadResult: false,
     selectedAgentId: null,
 
     setMode: (mode) => {
-      const { apiKey, model } = get();
+      const { apiKey, model, answerStyle, soundEnabled } = get();
       if (mode === 'ai' && !apiKey.trim()) {
         set({ isSettingsOpen: true });
         return;
       }
-      persistSettings({ apiKey, model, mode });
+      persistSettings({ apiKey, model, mode, answerStyle, soundEnabled });
       set({ mode, errorMessage: null });
     },
 
-    saveAISettings: (apiKey, model, switchToAI = true) => {
+    setAnswerStyle: (answerStyle) => {
+      const { apiKey, model, mode, soundEnabled } = get();
+      persistSettings({ apiKey, model, mode, answerStyle, soundEnabled });
+      set({ answerStyle });
+    },
+
+    toggleSound: () => {
+      const { apiKey, model, mode, answerStyle, soundEnabled } = get();
+      const next = !soundEnabled;
+      persistSettings({ apiKey, model, mode, answerStyle, soundEnabled: next });
+      useOfficeStore.getState().setFocusSoundEnabled(next);
+      set({ soundEnabled: next });
+    },
+
+    saveAISettings: (
+      apiKey,
+      model,
+      switchToAI = true,
+      nextAnswerStyle,
+      nextSoundEnabled
+    ) => {
       const cleanKey = apiKey.trim();
       const cleanModel = model.trim() || DEFAULT_GEMINI_MODEL;
       const nextMode: AppMode = cleanKey && switchToAI ? 'ai' : 'demo';
+      const answerStyle = nextAnswerStyle ?? get().answerStyle;
+      const soundEnabled = nextSoundEnabled ?? get().soundEnabled;
 
       persistSettings({
         apiKey: cleanKey,
         model: cleanModel,
         mode: nextMode,
+        answerStyle,
+        soundEnabled,
       });
+      useOfficeStore.getState().setFocusSoundEnabled(soundEnabled);
 
       set({
         apiKey: cleanKey,
         model: cleanModel,
         mode: nextMode,
+        answerStyle,
+        soundEnabled,
         errorMessage: null,
       });
     },
 
     clearApiKey: () => {
-      const { model } = get();
-      persistSettings({ apiKey: '', model, mode: 'demo' });
+      const { model, answerStyle, soundEnabled } = get();
+      persistSettings({
+        apiKey: '',
+        model,
+        mode: 'demo',
+        answerStyle,
+        soundEnabled,
+      });
       set({
         apiKey: '',
         mode: 'demo',
@@ -424,10 +537,16 @@ export const useTaskStore = create<TaskStore>((set, get) => {
         shiftNote,
       };
 
-      set((state) => ({
-        messages: [...state.messages, userMsg],
-        currentPrompt: scenario.prompt,
-      }));
+      set((state) => {
+        const nextMessages = [...state.messages, userMsg].slice(
+          -MAX_SAVED_MESSAGES
+        );
+        persistMessages(nextMessages);
+        return {
+          messages: nextMessages,
+          currentPrompt: scenario.prompt,
+        };
+      });
 
       playWorkflow(
         {
@@ -456,7 +575,8 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       const trimmed = prompt.trim();
       if (!trimmed) return;
 
-      const { mode, apiKey, model, focusedAgentId, messages } = get();
+      const { mode, apiKey, model, answerStyle, focusedAgentId, messages } =
+        get();
       if (mode === 'ai' && !apiKey.trim()) {
         set({
           isSettingsOpen: true,
@@ -495,12 +615,19 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       const history = buildConversationHistory(messages);
 
       // Ghi nhận nguyên vẹn 100% câu hỏi gốc của Boss ngay lập tức
-      set((state) => ({
-        messages: [...state.messages, userMsg],
-        currentPrompt: trimmed,
-        errorMessage: null,
-        status: 'running',
-      }));
+      set((state) => {
+        const nextMessages = [...state.messages, userMsg].slice(
+          -MAX_SAVED_MESSAGES
+        );
+        persistMessages(nextMessages);
+        return {
+          messages: nextMessages,
+          currentPrompt: trimmed,
+          lastFailedPrompt: null,
+          errorMessage: null,
+          status: 'running',
+        };
+      });
 
       if (mode === 'ai') {
         const leadProfile = AGENT_PROFILES[leadAgent];
@@ -521,7 +648,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
             [leadAgent]: {
               text: timeContext.isSleeping
                 ? 'Dậy nghe Boss hỏi gấp nè!'
-                : 'Đang đọc đúng câu hỏi của Boss...',
+                : 'Đang suy nghĩ câu hỏi của Boss...',
               tone: 'thinking',
             },
           },
@@ -551,6 +678,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
           targetAgent: focusedAgentId,
           history,
           timeContext,
+          answerStyle,
         });
 
         if (runId !== activeRunId) return;
@@ -577,19 +705,32 @@ export const useTaskStore = create<TaskStore>((set, get) => {
           isError: true,
         };
 
-        set((state) => ({
-          status: 'error',
-          errorMessage: message,
-          activeAgentId: null,
-          bubbles: {
-            boss: {
-              text: 'Ôi, kết nối AI gặp trục trặc rồi!',
-              tone: 'chat',
+        set((state) => {
+          const nextMessages = [...state.messages, errorMsg].slice(
+            -MAX_SAVED_MESSAGES
+          );
+          persistMessages(nextMessages);
+          return {
+            status: 'error',
+            errorMessage: message,
+            lastFailedPrompt: trimmed,
+            activeAgentId: null,
+            bubbles: {
+              boss: {
+                text: 'Ôi, kết nối AI gặp trục trặc rồi!',
+                tone: 'chat',
+              },
             },
-          },
-          messages: [...state.messages, errorMsg],
-        }));
+            messages: nextMessages,
+          };
+        });
       }
+    },
+
+    retryLastPrompt: async () => {
+      const prompt = get().lastFailedPrompt ?? get().currentPrompt;
+      if (!prompt.trim() || get().status === 'running') return;
+      await get().submitPrompt(prompt);
     },
 
     stopTask: () => {
@@ -610,11 +751,13 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       activeRunId += 1;
       clearAllTimers();
       useOfficeStore.getState().releaseAllToAuto();
+      persistMessages([]);
       set({
         status: 'idle',
         errorMessage: null,
         activeScenarioId: null,
         currentPrompt: '',
+        lastFailedPrompt: null,
         activeAgentId: null,
         currentStepIndex: 0,
         totalSteps: 0,

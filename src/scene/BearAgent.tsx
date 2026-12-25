@@ -22,6 +22,7 @@ const ACTIVITY_BADGE: Record<string, string> = {
   coffee: '☕',
   sleeping: '💤',
   briefing: '📢',
+  garden: '🌸',
 };
 
 function lerpAngle(current: number, target: number, alpha: number): number {
@@ -253,6 +254,14 @@ export function BearAgent({ id }: BearAgentProps) {
           leftArmRef.current.rotation.x = -0.25;
           rightArmRef.current.rotation.x = -0.25;
         }
+      } else if (agent.activity === 'garden') {
+        // Ngắm hoa / thư giãn nhẹ ngoài góc vườn
+        body.position.y = Math.sin(t * 2.4) * 0.025;
+        if (head) head.rotation.z = Math.sin(t * 1.6) * 0.08;
+        if (leftArmRef.current && rightArmRef.current) {
+          leftArmRef.current.rotation.x = -0.25 + Math.sin(t * 2.2) * 0.08;
+          rightArmRef.current.rotation.x = -0.25 - Math.sin(t * 2.2) * 0.08;
+        }
       } else {
         // Uống cà phê thư giãn
         body.position.y = Math.sin(t * 3.2) * 0.02;
@@ -479,7 +488,9 @@ export function BearAgent({ id }: BearAgentProps) {
                     ? 'bg-[#FFE8D1] border-[#F4BC86]'
                     : agent.activity === 'sleeping'
                       ? 'bg-[#ECE6FA] border-[#C9BBE8] text-[#4E3B78]'
-                      : 'bg-white/92 border-[#FFD6E0]'
+                      : agent.activity === 'garden'
+                        ? 'bg-[#FFF0F6] border-[#F7B7CC] text-[#7A3951]'
+                        : 'bg-white/92 border-[#FFD6E0]'
             }`}
           >
             <span>{ACTIVITY_BADGE[agent.activity] ?? '✨'}</span>

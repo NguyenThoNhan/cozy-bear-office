@@ -6,6 +6,9 @@ import {
   KeyRound,
   MessageCircleHeart,
   Moon,
+  Timer,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   formatVirtualTime,
@@ -16,6 +19,13 @@ import { useTaskStore } from '../store/useTaskStore';
 import { BearAvatar } from './BearAvatar';
 import { SchedulePopover } from './SchedulePopover';
 
+function formatMiniTimer(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export function TopBar() {
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
 
@@ -23,17 +33,21 @@ export function TopBar() {
   const virtualMinutes = useOfficeStore((s) => s.virtualMinutes);
   const overtimeForced = useOfficeStore((s) => s.overtimeForced);
   const sleepForced = useOfficeStore((s) => s.sleepForced);
+  const focusRunning = useOfficeStore((s) => s.focusRunning);
+  const focusRemainingSec = useOfficeStore((s) => s.focusRemainingSec);
   const toggleOvertimeForced = useOfficeStore((s) => s.toggleOvertimeForced);
   const toggleSleepForced = useOfficeStore((s) => s.toggleSleepForced);
 
   const mode = useTaskStore((s) => s.mode);
   const model = useTaskStore((s) => s.model);
+  const soundEnabled = useTaskStore((s) => s.soundEnabled);
   const isResultOpen = useTaskStore((s) => s.isResultOpen);
   const hasUnreadResult = useTaskStore((s) => s.hasUnreadResult);
   const messageCount = useTaskStore((s) => s.messages.length);
   const setResultOpen = useTaskStore((s) => s.setResultOpen);
   const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
   const toggleUiHidden = useTaskStore((s) => s.toggleUiHidden);
+  const toggleSound = useTaskStore((s) => s.toggleSound);
 
   const shift = getShiftInfo(virtualMinutes, {
     overtimeForced,
@@ -53,7 +67,7 @@ export function TopBar() {
                 Cozy Bear Office
               </h1>
               <span className="rounded-full bg-[#FFE9EF] px-2 py-0.5 text-[10px] font-bold text-[#B85C79]">
-                v0.6
+                v0.7
               </span>
             </div>
             <p className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#8E6E62]">
@@ -73,7 +87,7 @@ export function TopBar() {
             type="button"
             onClick={() => setIsScheduleOpen((v) => !v)}
             className="cozy-btn flex items-center gap-2 rounded-full hover:bg-[#FFF5EE] px-3 py-1 cursor-pointer"
-            title="Mở lịch làm việc 08:00–17:30, tăng ca và đi ngủ"
+            title="Mở lịch làm việc 08:00–17:30, Pomodoro, Họp team"
           >
             <span className="text-xs font-extrabold tabular-nums text-[#5A3D33]">
               {formatVirtualTime(virtualMinutes, clockMode === 'realtime')}
@@ -84,6 +98,12 @@ export function TopBar() {
               <span>{shift.emoji}</span>
               <span className="hidden sm:inline">{shift.shortLabel}</span>
             </span>
+            {focusRunning && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#D9F4E6] px-2 py-0.5 text-[10.5px] font-bold tabular-nums text-[#265A41]">
+                <Timer size={11} />
+                {formatMiniTimer(focusRemainingSec)}
+              </span>
+            )}
             <ChevronDown
               size={13}
               className={`text-[#8E6E62] transition-transform ${
@@ -125,6 +145,16 @@ export function TopBar() {
 
         {/* Action Buttons */}
         <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleSound}
+            title={soundEnabled ? 'Tắt âm thông báo' : 'Bật âm thông báo'}
+            aria-label={soundEnabled ? 'Tắt âm thông báo' : 'Bật âm thông báo'}
+            className="cozy-btn cozy-glass flex h-9 w-9 items-center justify-center rounded-full border border-[#F0E1D3] text-[#8E6E62] hover:bg-[#EFFAF4] hover:text-[#295942] cursor-pointer"
+          >
+            {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          </button>
+
           <button
             type="button"
             onClick={toggleUiHidden}
