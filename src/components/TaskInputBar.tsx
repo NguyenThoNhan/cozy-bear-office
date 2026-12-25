@@ -1,18 +1,37 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, Loader2, Send, Sparkles, Square, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Loader2,
+  Send,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
 import { AGENT_PROFILES } from '../config/agents';
-import { MOCK_SCENARIOS } from '../agents/mockScenarios';
+import {
+  MOCK_SCENARIOS,
+  type DispatchTarget,
+} from '../agents/mockScenarios';
 import { useTaskStore } from '../store/useTaskStore';
+
+const TARGET_OPTIONS: { id: DispatchTarget; label: string; emoji: string }[] = [
+  { id: 'all', label: 'Giao All Team', emoji: '📢' },
+  { id: 'seo', label: 'Tới bàn SEO', emoji: '🔍' },
+  { id: 'content', label: 'Tới bàn Content', emoji: '✍️' },
+  { id: 'it', label: 'Tới bàn IT', emoji: '💻' },
+];
 
 export function TaskInputBar() {
   const [input, setInput] = useState('');
 
   const mode = useTaskStore((s) => s.mode);
+  const dispatchTarget = useTaskStore((s) => s.dispatchTarget);
   const status = useTaskStore((s) => s.status);
   const errorMessage = useTaskStore((s) => s.errorMessage);
   const activeAgentId = useTaskStore((s) => s.activeAgentId);
   const currentStepIndex = useTaskStore((s) => s.currentStepIndex);
   const totalSteps = useTaskStore((s) => s.totalSteps);
+  const quickBossCommand = useTaskStore((s) => s.quickBossCommand);
   const runScenarioById = useTaskStore((s) => s.runScenarioById);
   const submitPrompt = useTaskStore((s) => s.submitPrompt);
   const stopTask = useTaskStore((s) => s.stopTask);
@@ -28,7 +47,7 @@ export function TaskInputBar() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!input.trim() || isRunning) return;
-    void submitPrompt(input);
+    void submitPrompt(input, dispatchTarget);
     setInput('');
     setResultOpen(true);
   };
@@ -39,13 +58,20 @@ export function TaskInputBar() {
     setResultOpen(true);
   };
 
+  const targetPlaceholder =
+    dispatchTarget === 'all'
+      ? isAIMode
+        ? 'Giao việc thật cho All Team (Boss họp bàn tròn & chia việc)...'
+        : 'Giao việc cho All Team (Demo Mode — chọn Story mẫu hoặc gõ lệnh)...'
+      : `Giao việc riêng 1-1 cho ${AGENT_PROFILES[dispatchTarget].name} (Boss sẽ đi thẳng tới bàn)...`;
+
   return (
-    <section className="fixed bottom-4 left-1/2 z-40 w-[min(94vw,760px)] -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-none">
+    <section className="fixed bottom-4 left-1/2 z-40 w-[min(95vw,820px)] -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-none">
       {/* Banner báo lỗi API nếu có */}
       {errorMessage && (
         <div className="pointer-events-auto flex w-full items-center justify-between gap-2 rounded-2xl bg-[#FFF3F6]/95 px-3.5 py-2 text-xs font-semibold text-[#9A3C58] shadow-sm border border-[#F7B2C4] backdrop-blur-md animate-bubble-pop">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertCircle className="shrink-0" size="{15}"/>
+            <AlertCircle size={15} className="shrink-0" />
             <span className="truncate sm:whitespace-normal">{errorMessage}</span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -71,17 +97,17 @@ export function TaskInputBar() {
               className="rounded-lg p-1 hover:bg-[#FFD6E0]/50 cursor-pointer"
               aria-label="Đóng thông báo lỗi"
             >
-              <X size="{13}"/>
+              <X size={13} />
             </button>
           </div>
         </div>
       )}
 
-      {/* Trạng thái đang chạy hoặc 3 gợi ý nhanh */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
+      {/* Trạng thái đang chạy HOẶC 6 Stories chạy nhanh */}
+      <div className="pointer-events-auto flex w-full items-center justify-center">
         {isRunning ? (
-          <div className="flex items-center gap-2 rounded-full bg-white/90 px-3.5 py-1 text-[11px] font-bold text-[#5D4037] shadow-sm border border-[#9EDAC0] backdrop-blur-md">
-            <Loader2 className="animate-spin text-[#5EB693]" size="{13}"/>
+          <div className="flex items-center gap-2 rounded-full bg-white/92 px-3.5 py-1 text-[11px] font-bold text-[#5D4037] shadow-sm border border-[#9EDAC0] backdrop-blur-md">
+            <Loader2 size={13} className="animate-spin text-[#5EB693]" />
             <span>
               {currentStepIndex === 0 && isAIMode
                 ? 'Boss Bear đang gọi Gemini AI...'
@@ -99,66 +125,92 @@ export function TaskInputBar() {
               onClick={stopTask}
               className="ml-1 flex items-center gap-1 rounded-full bg-[#FFD6E0] hover:bg-[#F7B2C4] px-2 py-0.5 text-[10px] font-bold text-[#5D4037] transition-colors cursor-pointer"
             >
-              <Square fill="currentColor" size="{9}"/>
+              <Square size={9} fill="currentColor" />
               Dừng
             </button>
           </div>
         ) : (
-          MOCK_SCENARIOS.map((scenario) => (
-            <button
-              key={scenario.id}
-              type="button"
-              onClick={() => handleQuickScenario(scenario.id)}
-              className="flex items-center gap-1.5 rounded-full bg-white/85 hover:bg-[#FFD6E0] px-3 py-1 text-[11px] font-bold text-[#5D4037] shadow-sm border border-[#FFD6E0] backdrop-blur-md transition-colors cursor-pointer"
-            >
-              <span>{scenario.emoji}</span>
-              <span>{scenario.shortTitle}</span>
-            </button>
-          ))
+          <div className="cozy-scroll flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 px-1">
+            {MOCK_SCENARIOS.map((scenario) => (
+              <button
+                key={scenario.id}
+                type="button"
+                onClick={() => handleQuickScenario(scenario.id)}
+                className="shrink-0 flex items-center gap-1.5 rounded-full bg-white/88 hover:bg-[#FFD6E0] px-3 py-1 text-[11px] font-bold text-[#5D4037] shadow-sm border border-[#FFD6E0] backdrop-blur-md transition-colors cursor-pointer"
+              >
+                <span>{scenario.emoji}</span>
+                <span>{scenario.shortTitle}</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
-      {/* Ô giao việc cho Boss Bear */}
-      <form
-        onSubmit={handleSubmit}
-        className={`pointer-events-auto flex w-full items-center gap-2 rounded-3xl bg-white/90 p-2 pl-4 shadow-md backdrop-blur-md border ${
+      {/* Khối điều khiển Boss + Ô nhập lệnh */}
+      <div
+        className={`pointer-events-auto w-full rounded-3xl bg-white/92 p-2 shadow-md backdrop-blur-md border ${
           isAIMode ? 'border-[#9EDAC0]' : 'border-[#FFD6E0]'
         }`}
       >
-        <span className="text-base" aria-hidden="true">
-          {isAIMode ? '✨' : '💬'}
-        </span>
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          disabled={isRunning}
-          placeholder={
-            isAIMode
-              ? 'Giao việc thật bất kỳ cho Boss Bear (Gemini AI sẽ điều phối cả 4 bé gấu)...'
-              : 'Giao việc cho Boss Bear (Demo Mode — bấm "Cài đặt AI" để gắn key miễn phí)...'
-          }
-          className="flex-1 bg-transparent text-xs sm:text-sm font-medium text-[#5D4037] placeholder:text-[#A99289] focus:outline-none disabled:opacity-60"
-        />
-        <button
-          type="submit"
-          disabled={!input.trim() || isRunning}
-          className={`flex items-center gap-1.5 rounded-2xl disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-            isAIMode
-              ? 'bg-[#C7F0DB] hover:bg-[#9EDAC0] text-[#2F5B45]'
-              : 'bg-[#FFD6E0] hover:bg-[#F7B2C4] text-[#5D4037]'
-          }`}
-        >
-          {isAIMode ? <Sparkles size="{13}"/> : <Send size="{13}"/>}
-          <span className="hidden sm:inline">
-            {isAIMode ? 'Giao việc AI' : 'Gửi Demo'}
+        {/* Hàng chọn mục tiêu Boss di chuyển giao việc */}
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2 mb-1.5 border-b border-[#F3E5D8]">
+          <span className="text-[11px] font-bold text-[#8D6E63] mr-0.5">
+            👑 Boss chỉ đạo:
           </span>
-        </button>
-      </form>
+          {TARGET_OPTIONS.map((opt) => {
+            const active = dispatchTarget === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={isRunning}
+                onClick={() => quickBossCommand(opt.id)}
+                className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                  active
+                    ? 'bg-[#FFD6E0] text-[#5D4037] shadow-xs'
+                    : 'bg-[#FFF8F0] text-[#8D6E63] hover:bg-[#FFE9EF] hover:text-[#5D4037]'
+                }`}
+              >
+                <span>{opt.emoji}</span>
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Form nhập yêu cầu */}
+        <form onSubmit={handleSubmit} className="flex items-center gap-2 pl-2">
+          <span className="text-base" aria-hidden="true">
+            {isAIMode ? '✨' : '💬'}
+          </span>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            disabled={isRunning}
+            placeholder={targetPlaceholder}
+            className="flex-1 bg-transparent text-xs sm:text-sm font-medium text-[#5D4037] placeholder:text-[#A99289] focus:outline-none disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || isRunning}
+            className={`flex items-center gap-1.5 rounded-2xl disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              isAIMode
+                ? 'bg-[#C7F0DB] hover:bg-[#9EDAC0] text-[#2F5B45]'
+                : 'bg-[#FFD6E0] hover:bg-[#F7B2C4] text-[#5D4037]'
+            }`}
+          >
+            {isAIMode ? <Sparkles size={13} /> : <Send size={13} />}
+            <span className="hidden sm:inline">
+              {isAIMode ? 'Giao việc AI' : 'Gửi Demo'}
+            </span>
+          </button>
+        </form>
+      </div>
 
       {/* Dòng gợi ý thao tác */}
-      <p className="rounded-full bg-white/70 px-3 py-0.5 text-[10px] font-medium text-[#8D6E63] backdrop-blur-sm">
-        Bấm vào một bé gấu để xem thông tin • Chuột trái xoay • Lăn chuột zoom • Chuột phải kéo
+      <p className="rounded-full bg-white/75 px-3 py-0.5 text-[10px] font-medium text-[#8D6E63] backdrop-blur-sm">
+        Bấm vào Boss hoặc từng bé gấu để điều khiển • Chuột trái xoay • Lăn chuột zoom • Chuột phải kéo
       </p>
     </section>
   );

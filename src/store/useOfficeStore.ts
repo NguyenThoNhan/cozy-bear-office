@@ -9,6 +9,7 @@ import { findPath } from '../simulation/pathfinding';
 import { decideNextActivity } from '../simulation/scheduleEngine';
 
 export type SimulationSpeed = 0.5 | 1 | 2;
+export type EmployeeId = Exclude<AgentId, 'boss'>;
 
 export interface AgentRuntimeState {
   id: AgentId;
@@ -18,10 +19,10 @@ export interface AgentRuntimeState {
   targetFacingY: number;
   path: [number, number][];
   nextDecisionAt: number;
-  isBusy: boolean; // Khóa Auto Life khi đang làm nhiệm vụ AI hoặc điều khiển thủ công
+  isBusy: boolean;
 }
 
-// Lưu tọa độ thực tế mỗi frame ngoài React state để tránh re-render và chống teleport
+// Lưu tọa độ thời gian thực ngoài React state để chống giật/teleport
 export const liveAgentPositions: Record<AgentId, [number, number]> = {
   boss: [...AGENT_PROFILES.boss.deskSeat],
   seo: [...AGENT_PROFILES.seo.deskSeat],
@@ -58,12 +59,15 @@ interface OfficeStore {
     facingY: number,
     holdMinutes?: number
   ) => void;
+  bossVisitDesk: (targetId: EmployeeId, holdMinutes?: number) => void;
+  summonAllTeamMeeting: (holdMinutes?: number) => void;
+  sendEmployeesToDesks: (holdMinutes?: number) => void;
   setAgentBusy: (id: AgentId, isBusy: boolean) => void;
   releaseAgentToAuto: (id: AgentId) => void;
   releaseAllToAuto: () => void;
 }
 
-const INITIAL_MINUTES = 9 * 60 + 20; // 09:20 sáng
+const INITIAL_MINUTES = 9 * 60 + 20;
 
 function createInitialAgents(): Record<AgentId, AgentRuntimeState> {
   const record = {} as Record<AgentId, AgentRuntimeState>;
@@ -101,7 +105,6 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
     const state = get();
     if (state.isPaused) return;
 
-    // 1 giây thực ở tốc độ 1x = 3 phút ảo
     const nextMinutes = state.virtualMinutes + deltaSeconds * 3 * state.speed;
     let hasAgentChange = false;
     const updatedAgents = { ...state.agents };
@@ -163,7 +166,10 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
     const state = get();
     const agent = state.agents[id];
     const startPos = liveAgentPositions[id];
-    const dist = Math.hypot(destination[0] - startPos[0], destination[1] - startPos[1]);
+    const dist = Math.hypot(
+      destination[0] - startPos[0],
+      destination[1] - startPos[1]
+    );
 
     if (dist < 0.2) {
       liveAgentPositions[id] = [...destination];
@@ -197,6 +203,61 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
           nextDecisionAt: state.virtualMinutes + holdMinutes,
         },
       },
+    });
+  },
+
+  // Boss đi bộ tới tận bàn của nhân viên được chọn để giao việc
+  bossVisitDesk: (targetId, holdMinutes = 120) => {
+    const targetProfile = AGENT_PROFILES[targetId];
+    const { setAgentBusy, sendAgentTo } = get();
+
+    setAgentBusy('boss', true);
+    setAgentBusy(targetId, true);
+
+    sendAgentTo(
+      targetId,
+      'working',
+      targetProfile.deskSeat,
+      targetProfile.deskFacingY,
+      holdMinutes
+    );
+    sendAgentTo(
+      'boss',
+      'briefing',
+      targetProfile.bossVisitSpot,
+      targetProfile.bossVisitFacingY,
+      holdMinutes
+    );
+  },
+
+  // Boss triệu tập toàn bộ 4 bé tập trung họp quanh bàn tròn bánh donut
+  summonAllTeamMeeting: (holdMinutes = 120) => {
+    const { setAgentBusy, sendAgentTo } = get();
+    AGENT_LIST.forEach((profile) => {
+      setAgentBusy(profile.id, true);
+      sendAgentTo(
+        profile.id,
+        'briefing',
+        profile.meetingSpot,
+        profile.meetingFacingY,
+        holdMinutes
+      );
+    });
+  },
+
+  // Gọi SEO, Content, IT quay về bàn làm việc sau khi họp xong
+  sendEmployeesToDesks: (holdMinutes = 120) => {
+    const { setAgentBusy, sendAgentTo } = get();
+    (['seo', 'content', 'it'] as EmployeeId[]).forEach((id) => {
+      const profile = AGENT_PROFILES[id];
+      setAgentBusy(id, true);
+      sendAgentTo(
+        id,
+        'working',
+        profile.deskSeat,
+        profile.deskFacingY,
+        holdMinutes
+      );
     });
   },
 

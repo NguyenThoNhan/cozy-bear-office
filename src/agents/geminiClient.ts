@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import type { AgentId } from '../config/agents';
-import type { BubbleTone } from './mockScenarios';
-import { buildUserTaskPrompt, OFFICE_SYSTEM_PROMPT } from './prompts';
+import type { BubbleTone, DispatchTarget } from './mockScenarios';
+import { buildSystemPrompt, buildUserTaskPrompt } from './prompts';
 
 export interface ModelOption {
   id: string;
@@ -52,7 +52,7 @@ const WORKFLOW_RESPONSE_SCHEMA: Schema = {
     },
     steps: {
       type: Type.ARRAY,
-      description: 'Đúng 5 bước phối hợp giữa boss, seo, content, it và boss chốt lại',
+      description: 'Các bước phối hợp giữa Boss và nhân viên theo đúng quy tắc',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -96,7 +96,7 @@ function stripJsonCodeFence(raw: string): string {
   if (trimmed.startsWith('```')) {
     return trimmed
       .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```\$/, '')
+      .replace(/\s*```$/, '')
       .trim();
   }
   return trimmed;
@@ -209,9 +209,7 @@ export async function testGeminiConnection(
     const response = await ai.models.generateContent({
       model: cleanModel,
       contents: 'Reply with exactly one word: OK',
-      config: {
-        temperature: 0,
-      },
+      config: { temperature: 0 },
     });
 
     const text = response.text?.trim();
@@ -228,6 +226,7 @@ export async function generateOfficeWorkflow(params: {
   apiKey: string;
   model: string;
   prompt: string;
+  target: DispatchTarget;
 }): Promise<AIWorkflowPayload> {
   const cleanKey = params.apiKey.trim();
   const cleanModel = params.model.trim() || DEFAULT_GEMINI_MODEL;
@@ -240,9 +239,9 @@ export async function generateOfficeWorkflow(params: {
     const ai = new GoogleGenAI({ apiKey: cleanKey });
     const response = await ai.models.generateContent({
       model: cleanModel,
-      contents: buildUserTaskPrompt(params.prompt),
+      contents: buildUserTaskPrompt(params.prompt, params.target),
       config: {
-        systemInstruction: OFFICE_SYSTEM_PROMPT,
+        systemInstruction: buildSystemPrompt(params.target),
         responseMimeType: 'application/json',
         responseSchema: WORKFLOW_RESPONSE_SCHEMA,
         temperature: 0.7,

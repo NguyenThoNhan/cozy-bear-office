@@ -1,10 +1,15 @@
-import { AGENT_PROFILES, SHARED_SPOTS, type AgentActivity, type AgentId } from '../config/agents';
+import {
+  AGENT_PROFILES,
+  SHARED_SPOTS,
+  type AgentActivity,
+  type AgentId,
+} from '../config/agents';
 
 export interface NextDecision {
-  targetActivity: Exclude<AgentActivity, 'walking'>;
+  targetActivity: Exclude<AgentActivity, 'walking' | 'briefing'>;
   destination: [number, number];
   facingY: number;
-  durationMinutes: number; // Thời gian duy trì trạng thái (phút ảo)
+  durationMinutes: number;
 }
 
 export function decideNextActivity(
@@ -21,22 +26,22 @@ export function decideNextActivity(
     return {
       targetActivity: 'sleeping',
       destination: SHARED_SPOTS.sofaNap,
-      facingY: -Math.PI / 4,
+      facingY: SHARED_SPOTS.sofaFacingY,
       durationMinutes: 35 + Math.floor(Math.random() * 25),
     };
   }
 
-  // Giờ giải lao cà phê (xác suất 28% ngoài giờ nghỉ trưa)
+  // Giờ giải lao cà phê (28%)
   if (rand < 0.28) {
     return {
       targetActivity: 'coffee',
       destination: SHARED_SPOTS.coffeeQueue,
-      facingY: Math.PI,
+      facingY: SHARED_SPOTS.coffeeFacingY,
       durationMinutes: 15 + Math.floor(Math.random() * 15),
     };
   }
 
-  // Mặc định: quay về bàn làm việc gõ phím
+  // Quay về bàn làm việc gõ phím
   return {
     targetActivity: 'working',
     destination: profile.deskSeat,
@@ -52,4 +57,63 @@ export function formatVirtualTime(totalMinutes: number): string {
   const period = h24 >= 12 ? 'PM' : 'AM';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+const WORKING_CHATTER: Record<AgentId, string[]> = {
+  boss: [
+    'Xem tiến độ hôm nay nào 📋',
+    'Team mình làm việc xịn quá ✨',
+    'Chiều nay đặt trà sữa cho cả phòng!',
+    'Cần giao việc gì cứ nhắn Boss nhé 🐻',
+  ],
+  seo: [
+    'Từ khóa đang lên top đều nè 📈',
+    'Check lại search intent cho chuẩn!',
+    'Traffic tự nhiên tăng nhẹ rồi ✨',
+    'Phân tích đối thủ thêm chút nữa 🔍',
+  ],
+  content: [
+    'Đang viết hook mở bài siêu cuốn ✍️',
+    'Ý tưởng tiêu đề này dễ thương quá!',
+    'Sửa lại câu CTA cho mượt hơn 💌',
+    'Thêm chút gia vị storytelling nào ✨',
+  ],
+  it: [
+    'Code chạy mượt 60fps không bug! ⚡',
+    'Tối ưu thêm chút hiệu năng nữa 💻',
+    'Đang refactor cho gọn gàng sạch sẽ',
+    'Deploy xong nhớ kiểm tra console nhé 🛠️',
+  ],
+};
+
+const ACTIVITY_CHATTER: Record<Exclude<AgentActivity, 'working'>, string[]> = {
+  coffee: [
+    'Làm ly latte cho tỉnh táo ☕',
+    'Bánh ngọt hôm nay thơm quá 🧁',
+    'Nghỉ tay 5 phút nạp năng lượng ✨',
+  ],
+  sleeping: [
+    'Zzz... mơ thấy hũ mật ong 🍯',
+    'Sofa êm quá, chợp mắt xíu 💤',
+    'Ngủ trưa 15 phút chiều làm hăng hơn 🌙',
+  ],
+  walking: [
+    'Đi dạo một vòng cho đỡ mỏi chân 🐾',
+    'Qua xem đồng nghiệp đang làm gì nào!',
+  ],
+  briefing: [
+    'Cả team tập trung ý tưởng nhé 📢',
+    'Trao đổi nhanh rồi triển khai luôn ✨',
+  ],
+};
+
+export function pickAmbientChatter(
+  agentId: AgentId,
+  activity: AgentActivity
+): string {
+  const pool =
+    activity === 'working'
+      ? WORKING_CHATTER[agentId]
+      : ACTIVITY_CHATTER[activity];
+  return pool[Math.floor(Math.random() * pool.length)];
 }

@@ -58,7 +58,7 @@ export function ResultDrawer() {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Fallback nếu trình duyệt chặn clipboard
+      // Bỏ qua nếu trình duyệt chặn clipboard
     }
   };
 
@@ -83,7 +83,7 @@ export function ResultDrawer() {
       <div className="flex items-center justify-between border-b border-[#EFE3D8] px-4 py-3 bg-[#FFF8F0]/80">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="text-[#EC8AA6] shrink-0" size="{14}"/>
+            <Sparkles size={14} className="text-[#EC8AA6] shrink-0" />
             <h2 className="truncate text-sm font-bold text-[#5D4037]">
               {resultTitle || 'Nhật ký & Kết quả'}
             </h2>
@@ -103,7 +103,7 @@ export function ResultDrawer() {
               title="Xóa lịch sử phiên làm việc"
               className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#B36078] transition-colors cursor-pointer"
             >
-              <Trash2 size="{14}"/>
+              <Trash2 size={14} />
             </button>
           )}
           <button
@@ -112,7 +112,7 @@ export function ResultDrawer() {
             className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#5D4037] transition-colors cursor-pointer"
             aria-label="Đóng khung kết quả"
           >
-            <X size="{16}"/>
+            <X size={16} />
           </button>
         </div>
       </div>
@@ -128,7 +128,7 @@ export function ResultDrawer() {
               : 'text-[#8D6E63] hover:bg-[#FFF8F0]'
           }`}
         >
-          <MessageCircle size="{13}"/>
+          <MessageCircle size={13} />
           Nhật ký team ({logs.length})
         </button>
         <button
@@ -140,7 +140,7 @@ export function ResultDrawer() {
               : 'text-[#8D6E63] hover:bg-[#FFF8F0]'
           }`}
         >
-          <FileText size="{13}"/>
+          <FileText size={13} />
           Kết quả {resultMarkdown ? '✓' : ''}
         </button>
       </div>
@@ -155,7 +155,7 @@ export function ResultDrawer() {
                 Chưa có phiên làm việc nào
               </p>
               <p className="mt-1 text-xs text-[#8D6E63] leading-relaxed">
-                Hãy bấm 1 kịch bản mẫu bên dưới hoặc nhập việc cho Boss Bear để xem 4 bé gấu phối hợp và trả báo cáo!
+                Hãy chọn 1 trong 6 Story mẫu hoặc chọn đối tượng Boss chỉ đạo bên dưới để xem các bé gấu phối hợp!
               </p>
             </div>
           ) : (
@@ -223,7 +223,9 @@ export function ResultDrawer() {
                     {children}
                   </h3>
                 ),
-                p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+                p: ({ children }) => (
+                  <p className="leading-relaxed">{children}</p>
+                ),
                 ul: ({ children }) => (
                   <ul className="list-disc pl-4 space-y-1">{children}</ul>
                 ),
@@ -266,7 +268,7 @@ export function ResultDrawer() {
             onClick={handleCopy}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-[#FFD6E0] px-3 py-2 text-xs font-bold text-[#5D4037] border border-[#FFD6E0] transition-colors cursor-pointer"
           >
-            {copied ? <Check size="{13}"/> : <Copy size="{13}"/>}
+            {copied ? <Check size={13} /> : <Copy size={13} />}
             {copied ? 'Đã sao chép' : 'Sao chép'}
           </button>
           <button
@@ -274,7 +276,7 @@ export function ResultDrawer() {
             onClick={handleDownload}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C7F0DB] hover:bg-[#9EDAC0] px-3 py-2 text-xs font-bold text-[#355B48] transition-colors cursor-pointer"
           >
-            <Download size="{13}"/>
+            <Download size={13} />
             Tải file .md
           </button>
         </div>

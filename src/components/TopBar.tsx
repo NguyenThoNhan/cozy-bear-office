@@ -42,13 +42,13 @@ export function TopBar() {
               Cozy Bear Office
             </h1>
             <span className="rounded-full bg-[#FFE9EF] px-2 py-0.5 text-[10px] font-bold text-[#B36078]">
-              v0.4.0
+              v0.4.5
             </span>
           </div>
           <p className="text-[11px] text-[#8D6E63]">
             {isAIMode
               ? `Gemini AI • ${model}`
-              : 'Demo miễn phí • Chưa gắn API Key'}
+              : 'Demo miễn phí • 6 Stories & Boss Control'}
           </p>
         </div>
       </div>
@@ -73,7 +73,7 @@ export function TopBar() {
               : 'bg-[#F5EFEA] text-[#8D6E63] hover:bg-[#EDE4DC]'
           }`}
         >
-          <Sparkles size="{12}"/>
+          <Sparkles size={12} />
           Auto Life
         </button>
 
@@ -82,7 +82,7 @@ export function TopBar() {
           onClick={togglePause}
           className="flex items-center gap-1 rounded-xl bg-[#F5EFEA] hover:bg-[#EBDED3] px-2.5 py-1 text-[11px] font-bold text-[#5D4037] transition-colors cursor-pointer"
         >
-          {isPaused ? <Play size="{12}"/> : <Pause size="{12}"/>}
+          {isPaused ? <Play size={12} /> : <Pause size={12} />}
           {isPaused ? 'Tiếp tục' : 'Tạm dừng'}
         </button>
 
@@ -115,7 +115,7 @@ export function TopBar() {
               : 'bg-[#FFF0B8]/95 border-[#F3D98B] text-[#6D5223] hover:bg-[#FDE696]'
           }`}
         >
-          <KeyRound size="{13}"/>
+          <KeyRound size={13} />
           <span>{isAIMode ? 'AI Đã Bật' : 'Cài đặt AI'}</span>
         </button>
 
@@ -128,7 +128,7 @@ export function TopBar() {
               : 'bg-white/85 border-[#C7F0DB] text-[#5D4037] hover:bg-[#F2FBF6]'
           }`}
         >
-          <FileText size="{14}"/>
+          <FileText size={14} />
           <span>Kết quả</span>
           {logCount > 0 && (
             <span className="rounded-full bg-[#FFF8F0] px-1.5 py-0.5 text-[10px] font-bold text-[#8D6E63]">

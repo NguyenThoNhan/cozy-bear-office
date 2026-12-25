@@ -93,7 +93,7 @@ export function SettingsModal() {
         <div className="flex items-center justify-between border-b border-[#F3E5D8] bg-[#FFF8F0] px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#FFD6E0] text-[#5D4037]">
-              <KeyRound size="{17}"/>
+              <KeyRound size={17} />
             </div>
             <div>
               <h2 className="text-sm font-bold text-[#5D4037]">
@@ -110,7 +110,7 @@ export function SettingsModal() {
             className="rounded-xl p-1.5 text-[#8D6E63] hover:bg-[#FFF0F3] hover:text-[#5D4037] transition-colors cursor-pointer"
             aria-label="Đóng cài đặt AI"
           >
-            <X size="{16}"/>
+            <X size={16} />
           </button>
         </div>
 
@@ -156,13 +156,13 @@ export function SettingsModal() {
                 Gemini API Key (Free Tier)
               </label>
               <a
-                href="[https://aistudio.google.com/apikey](https://aistudio.google.com/apikey)"
+                href="https://aistudio.google.com/apikey"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B36078] hover:underline"
               >
                 Lấy key miễn phí
-                <ExternalLink size="{11}"/>
+                <ExternalLink size={11} />
               </a>
             </div>
             <div className="flex items-center gap-1.5 rounded-2xl bg-white px-3 py-2 border border-[#E8D5C4] focus-within:border-[#F7B2C4]">
@@ -184,7 +184,7 @@ export function SettingsModal() {
                 className="rounded-lg p-1 text-[#8D6E63] hover:bg-[#FFF8F0] cursor-pointer"
                 title={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
               >
-                {showKey ? <EyeOff size="{14}"/> : <Eye size="{14}"/>}
+                {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
           </div>
@@ -226,7 +226,7 @@ export function SettingsModal() {
             />
           </div>
 
-          {/* Thông báo kết quả kiểm tra */}
+          {/* Kết quả kiểm tra kết nối */}
           {testResult && (
             <div
               className={`flex items-start gap-2 rounded-2xl px-3 py-2.5 text-[11px] font-semibold border ${
@@ -236,16 +236,16 @@ export function SettingsModal() {
               }`}
             >
               {testResult.type === 'success' ? (
-                <CheckCircle2 className="shrink-0 mt-0.5" size="{15}"/>
+                <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
               ) : (
-                <AlertCircle className="shrink-0 mt-0.5" size="{15}"/>
+                <AlertCircle size={15} className="shrink-0 mt-0.5" />
               )}
               <span>{testResult.message}</span>
             </div>
           )}
 
           <p className="rounded-2xl bg-[#FFF8F0] px-3 py-2 text-[11px] leading-relaxed text-[#8D6E63] border border-[#F3E5D8]">
-            💡 Mỗi nhiệm vụ chỉ dùng <strong>1 lần gọi API duy nhất</strong> để cả 4 bé gấu phối hợp, giúp tối ưu hạn mức miễn phí của Google AI Studio.
+            💡 Mỗi nhiệm vụ chỉ dùng <strong>1 lần gọi API duy nhất</strong> để cả 4 bé gấu phối hợp, tối ưu hạn mức miễn phí của Google AI Studio.
           </p>
         </div>
 
@@ -259,9 +259,9 @@ export function SettingsModal() {
               className="flex items-center gap-1.5 rounded-xl bg-white hover:bg-[#E5F7EE] disabled:opacity-45 disabled:cursor-not-allowed px-3 py-2 text-xs font-bold text-[#355B48] border border-[#9EDAC0] transition-colors cursor-pointer"
             >
               {testing ? (
-                <Loader2 className="animate-spin" size="{13}"/>
+                <Loader2 size={13} className="animate-spin" />
               ) : (
-                <Wifi size="{13}"/>
+                <Wifi size={13} />
               )}
               Kiểm tra
             </button>
@@ -272,7 +272,7 @@ export function SettingsModal() {
                 title="Xóa API Key đã lưu"
                 className="flex items-center gap-1 rounded-xl bg-white hover:bg-[#FFF0F3] px-2.5 py-2 text-xs font-bold text-[#B36078] border border-[#FFD6E0] transition-colors cursor-pointer"
               >
-                <Trash2 size="{13}"/>
+                <Trash2 size={13} />
               </button>
             )}
           </div>
@@ -282,8 +282,8 @@ export function SettingsModal() {
             onClick={handleSave}
             className="flex items-center gap-1.5 rounded-xl bg-[#FFD6E0] hover:bg-[#F7B2C4] px-4 py-2 text-xs font-bold text-[#5D4037] transition-colors cursor-pointer"
           >
-            <Sparkles size="{13}"/>
-            {apiKeyInput.trim() ? 'Lưu & Bật AI' : 'Dùng Demo Mode'}
+            <Sparkles size={13} />
+            Lưu cài đặt
           </button>
         </div>
       </div>

@@ -1,13 +1,17 @@
 import { create } from 'zustand';
 import { AGENT_PROFILES, type AgentId } from '../config/agents';
-import { MOCK_SCENARIOS, type BubbleTone } from '../agents/mockScenarios';
+import {
+  MOCK_SCENARIOS,
+  type BubbleTone,
+  type DispatchTarget,
+} from '../agents/mockScenarios';
 import { DEFAULT_GEMINI_MODEL } from '../agents/geminiClient';
 import {
   runOfficeOrchestration,
   type AppMode,
   type OrchestratedWorkflow,
 } from '../agents/orchestrator';
-import { useOfficeStore } from './useOfficeStore';
+import { useOfficeStore, type EmployeeId } from './useOfficeStore';
 
 export type TaskStatus = 'idle' | 'running' | 'completed' | 'error';
 
@@ -33,19 +37,20 @@ interface PersistedAISettings {
 const STORAGE_KEY = 'cozy_bear_office_ai_settings_v1';
 
 function loadSavedSettings(): PersistedAISettings {
-  const envKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? '';
+  const envKey =
+    (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? '';
 
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedAISettings>;
-      const apiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : envKey;
+      const apiKey =
+        typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : envKey;
       const model =
         typeof parsed.model === 'string' && parsed.model.trim()
           ? parsed.model.trim()
           : DEFAULT_GEMINI_MODEL;
-      const mode: AppMode =
-        parsed.mode === 'ai' && apiKey ? 'ai' : 'demo';
+      const mode: AppMode = parsed.mode === 'ai' && apiKey ? 'ai' : 'demo';
       return { apiKey, model, mode };
     }
   } catch {
@@ -72,6 +77,7 @@ interface TaskStore {
   apiKey: string;
   model: string;
   isSettingsOpen: boolean;
+  dispatchTarget: DispatchTarget;
 
   status: TaskStatus;
   errorMessage: string | null;
@@ -91,24 +97,32 @@ interface TaskStore {
   selectedAgentId: AgentId | null;
 
   setMode: (mode: AppMode) => void;
+  setDispatchTarget: (target: DispatchTarget) => void;
   saveAISettings: (apiKey: string, model: string, switchToAI?: boolean) => void;
   clearApiKey: () => void;
   setSettingsOpen: (open: boolean) => void;
   selectAgent: (id: AgentId | null) => void;
   setResultOpen: (open: boolean) => void;
+  showAmbientBubble: (id: AgentId, text: string, durationMs?: number) => void;
+  quickBossCommand: (target: DispatchTarget) => void;
   runScenarioById: (scenarioId: string) => void;
-  submitPrompt: (prompt: string) => Promise<void>;
+  submitPrompt: (prompt: string, overrideTarget?: DispatchTarget) => Promise<void>;
   stopTask: () => void;
   clearResult: () => void;
   clearError: () => void;
 }
 
 let activeTimers: number[] = [];
+let ambientTimer: number | null = null;
 let activeRunId = 0;
 
 function clearAllTimers() {
   activeTimers.forEach((timerId) => window.clearTimeout(timerId));
   activeTimers = [];
+  if (ambientTimer !== null) {
+    window.clearTimeout(ambientTimer);
+    ambientTimer = null;
+  }
 }
 
 function formatNowShort(): string {
@@ -132,6 +146,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
     set({
       status: 'running',
       errorMessage: null,
+      dispatchTarget: workflow.target,
       activeScenarioId: workflow.scenarioId,
       currentPrompt: promptText,
       activeAgentId: null,
@@ -154,22 +169,42 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       const timerId = window.setTimeout(() => {
         if (runId !== activeRunId) return;
 
-        const officeState = useOfficeStore.getState();
-        const prevActive = get().activeAgentId;
+        const office = useOfficeStore.getState();
+        const isFirst = idx === 0;
+        const isLast = idx === workflow.steps.length - 1;
 
-        if (prevActive && prevActive !== step.agentId) {
-          officeState.setAgentBusy(prevActive, false);
+        // Đạo diễn di chuyển 3D thông minh theo từng bước
+        if (isFirst) {
+          if (workflow.target === 'all') {
+            office.summonAllTeamMeeting(120);
+          } else {
+            office.bossVisitDesk(workflow.target, 120);
+          }
+        } else if (isLast) {
+          // Bước chốt cuối: Boss quay về bàn chính công bố kết quả (nếu họp All) hoặc đứng cạnh duyệt bài (nếu 1-1)
+          const bossProfile = AGENT_PROFILES.boss;
+          if (workflow.target === 'all') {
+            office.sendEmployeesToDesks(120);
+            office.setAgentBusy('boss', true);
+            office.sendAgentTo(
+              'boss',
+              'working',
+              bossProfile.deskSeat,
+              bossProfile.deskFacingY,
+              120
+            );
+          } else {
+            office.bossVisitDesk(workflow.target, 120);
+          }
+        } else {
+          // Các bước nhân viên thực thi: cả team về bàn gõ phím, Boss đi bộ tới tận bàn nhân viên đang làm việc để cổ vũ!
+          if (workflow.target === 'all') {
+            office.sendEmployeesToDesks(120);
+          }
+          if (step.agentId !== 'boss') {
+            office.bossVisitDesk(step.agentId as EmployeeId, 120);
+          }
         }
-
-        const profile = AGENT_PROFILES[step.agentId];
-        officeState.setAgentBusy(step.agentId, true);
-        officeState.sendAgentTo(
-          step.agentId,
-          'working',
-          profile.deskSeat,
-          profile.deskFacingY,
-          120
-        );
 
         const newLog: TaskLogEntry = {
           id: `${workflow.scenarioId}-${idx}-${Date.now()}`,
@@ -192,7 +227,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
           logs: [...state.logs, newLog],
         }));
 
-        if (idx === workflow.steps.length - 1) {
+        if (isLast) {
           set({
             status: 'completed',
             resultTitle: workflow.title,
@@ -220,6 +255,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
     apiKey: initialSettings.apiKey,
     model: initialSettings.model,
     isSettingsOpen: false,
+    dispatchTarget: 'all',
 
     status: 'idle',
     errorMessage: null,
@@ -247,6 +283,8 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       persistSettings({ apiKey, model, mode });
       set({ mode, errorMessage: null });
     },
+
+    setDispatchTarget: (target) => set({ dispatchTarget: target }),
 
     saveAISettings: (apiKey, model, switchToAI = true) => {
       const cleanKey = apiKey.trim();
@@ -287,18 +325,80 @@ export const useTaskStore = create<TaskStore>((set, get) => {
         hasUnreadResult: open ? false : state.hasUnreadResult,
       })),
 
+    // Bong bóng thoại ngẫu nhiên nhẹ nhàng khi Auto Life đang chạy ở trạng thái nghỉ
+    showAmbientBubble: (id, text, durationMs = 3600) => {
+      if (get().status === 'running') return;
+      if (ambientTimer !== null) {
+        window.clearTimeout(ambientTimer);
+      }
+      set({
+        bubbles: {
+          [id]: { text, tone: 'chat' },
+        },
+      });
+      ambientTimer = window.setTimeout(() => {
+        if (get().status !== 'running') {
+          set({ bubbles: {} });
+        }
+        ambientTimer = null;
+      }, durationMs);
+    },
+
+    // Điều khiển trực tiếp Boss đi tới bàn nhân viên hoặc triệu tập họp All Team ngay lập tức
+    quickBossCommand: (target) => {
+      if (get().status === 'running') return;
+      const office = useOfficeStore.getState();
+
+      if (target === 'all') {
+        office.summonAllTeamMeeting(90);
+        set({
+          dispatchTarget: 'all',
+          bubbles: {
+            boss: {
+              text: 'All Team ra bàn tròn họp nhanh nhé! 📢',
+              tone: 'thinking',
+            },
+          },
+        });
+      } else {
+        const empName = AGENT_PROFILES[target].name;
+        office.bossVisitDesk(target, 90);
+        set({
+          dispatchTarget: target,
+          bubbles: {
+            boss: {
+              text: `${empName} ơi, qua trao đổi công việc chút nhé!`,
+              tone: 'thinking',
+            },
+            [target]: {
+              text: 'Dạ sếp! Em sẵn sàng nhận việc ạ 🐻',
+              tone: 'chat',
+            },
+          },
+        });
+      }
+
+      if (ambientTimer !== null) window.clearTimeout(ambientTimer);
+      ambientTimer = window.setTimeout(() => {
+        if (get().status !== 'running') {
+          set({ bubbles: {} });
+        }
+        ambientTimer = null;
+      }, 5500);
+    },
+
     runScenarioById: (scenarioId) => {
       const scenario =
         MOCK_SCENARIOS.find((s) => s.id === scenarioId) ?? MOCK_SCENARIOS[0];
       const { mode, apiKey } = get();
 
-      // Nếu đang bật AI Mode và đã có key -> gửi prompt mẫu đó cho Gemini AI thật xử lý
+      set({ dispatchTarget: scenario.target });
+
       if (mode === 'ai' && apiKey.trim()) {
-        void get().submitPrompt(scenario.prompt);
+        void get().submitPrompt(scenario.prompt, scenario.target);
         return;
       }
 
-      // Nếu ở Demo Mode -> chạy kịch bản giả lập miễn phí
       activeRunId += 1;
       const runId = activeRunId;
       useOfficeStore.getState().releaseAllToAuto();
@@ -306,6 +406,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       playWorkflow(
         {
           source: 'demo',
+          target: scenario.target,
           scenarioId: scenario.id,
           title: scenario.title,
           steps: scenario.steps,
@@ -316,11 +417,13 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       );
     },
 
-    submitPrompt: async (prompt) => {
+    submitPrompt: async (prompt, overrideTarget) => {
       const trimmed = prompt.trim();
       if (!trimmed) return;
 
-      const { mode, apiKey, model } = get();
+      const { mode, apiKey, model, dispatchTarget } = get();
+      const target = overrideTarget ?? dispatchTarget;
+
       if (mode === 'ai' && !apiKey.trim()) {
         set({
           isSettingsOpen: true,
@@ -336,28 +439,29 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       const office = useOfficeStore.getState();
       office.releaseAllToAuto();
 
-      // Gọi Boss Bear về bàn tiếp nhận trong lúc chờ Gemini AI phản hồi
       if (mode === 'ai') {
-        const bossProfile = AGENT_PROFILES.boss;
-        office.setAgentBusy('boss', true);
-        office.sendAgentTo(
-          'boss',
-          'working',
-          bossProfile.deskSeat,
-          bossProfile.deskFacingY,
-          120
-        );
+        if (target === 'all') {
+          office.summonAllTeamMeeting(120);
+        } else {
+          office.bossVisitDesk(target, 120);
+        }
+
+        const targetLabel =
+          target === 'all'
+            ? 'All Team'
+            : AGENT_PROFILES[target].name;
 
         set({
           status: 'running',
           errorMessage: null,
+          dispatchTarget: target,
           currentPrompt: trimmed,
           activeAgentId: 'boss',
           currentStepIndex: 0,
-          totalSteps: 5,
+          totalSteps: target === 'all' ? 5 : 4,
           bubbles: {
             boss: {
-              text: 'Đang kết nối Gemini AI phân việc...',
+              text: `Đang gọi Gemini AI lên brief cho ${targetLabel}...`,
               tone: 'thinking',
             },
           },
@@ -366,7 +470,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
               id: `ai-init-${Date.now()}`,
               agentId: 'boss',
               stepLabel: 'Kết nối Gemini AI',
-              text: `Đang gửi yêu cầu tới ${model} bằng 1 API Key duy nhất...`,
+              text: `Đang gửi yêu cầu (${targetLabel}) tới ${model} bằng 1 API Key duy nhất...`,
               timeText: formatNowShort(),
             },
           ],
@@ -381,6 +485,7 @@ export const useTaskStore = create<TaskStore>((set, get) => {
       try {
         const workflow = await runOfficeOrchestration({
           mode,
+          target,
           prompt: trimmed,
           apiKey,
           model,
